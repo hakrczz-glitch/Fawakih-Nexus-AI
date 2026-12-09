@@ -1,1422 +1,562 @@
-cat << 'EOF' > fawakih_auto.py
-import os
-import re
-import sys
-import time
-import json
-import math
-import random
-import threading
-from datetime import datetime
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-
-try:
-    from curl_cffi import requests as req_lib
-    USING_CURL_CFFI = True
-except ImportError:
-    import requests as req_lib
-    USING_CURL_CFFI = False
-
-import requests as std_requests
-
-# ==============================================================================
-# 1. إعدادات النظام والربط
-# ==============================================================================
-FIREBASE_URL = os.environ.get(
-    "FIREBASE_URL",
-    "https://fawakih-nexus-ai-default-rtdb.firebaseio.com/nexus_live.json"
-)
-BASE_URL = os.environ.get("GAME_BASE_URL", "https://play.worknfp.com/Webservers/Game")
-USER_ID = int(os.environ.get("GAME_USER_ID", "396846368"))
-TOKEN = os.environ.get(
-    "GAME_TOKEN",
-    "B9224813934B7376C014CBB1F45D5EE3A1F33A2CB759D0602EEA2A22EB4A53BE"
-)
-COOKIES = os.environ.get(
-    "GAME_COOKIES",
-    "__cf_bm=aIRjxCC96EjFfki4PMxhNrbnnOTi7ctLD4PDDRF10zg-1796595264.046479-1.0.1.1-5CIV0krjpfJ1dx3sqc8fLiNf2Wn1YaypcQWngymlqVLTeopgQ1Cl4Lwo9hkAWm10.T5zzqjkkJU3FrP6Qzl6FpkhrEpVt9aZNV3rBLMhP_OKjt2ZOHOkD4FOcbjFGqn3; _cfuvid=jYS7MuWr7lxA48YfCo3525l8AJcPijwIYj1j5i4c4uM-1796595264.046479-1.0.1.1-bbO6kvAGC6O0KF2oyPfrvzUGVZ3M37UTPEk2Wje.aXU"
-)
-
-POLL_INTERVAL = 0.85  # فحص سريع كل 0.85 ثانية لمنع تأخر النتائج
-LOCAL_PORT = 5000
-MAX_MEMORY_ROUNDS = 100
-LOCAL_DB_FILE = "nexus_memory_v2.json"
-
-# خريطة الفواكه الثمانية الثابتة حسب التوثيق الفعلي للسيرفر
-FRUITS_CATALOG = {
-    1: {"id": 1, "ar": "برتقال", "en": "Orange",     "icon": "🍊", "mult": 5,  "base_prob": 22.0, "tier": "LOW"},
-    2: {"id": 2, "ar": "ليمون",  "en": "Lemon",      "icon": "🍋", "mult": 5,  "base_prob": 22.0, "tier": "LOW"},
-    3: {"id": 3, "ar": "عنب",    "en": "Grapes",     "icon": "🍇", "mult": 5,  "base_prob": 20.0, "tier": "LOW"},
-    4: {"id": 4, "ar": "تفاح",   "en": "Apple",      "icon": "🍎", "mult": 5,  "base_prob": 20.0, "tier": "LOW"},
-    5: {"id": 5, "ar": "فراولة", "en": "Strawberry", "icon": "🍓", "mult": 10, "base_prob": 9.0,  "tier": "MID"},
-    6: {"id": 6, "ar": "مانجو",  "en": "Mango",      "icon": "🥭", "mult": 15, "base_prob": 4.0,  "tier": "MID"},
-    7: {"id": 7, "ar": "بطيخ",   "en": "Watermelon", "icon": "🍉", "mult": 25, "base_prob": 2.0,  "tier": "HIGH"},
-    8: {"id": 8, "ar": "كرز",    "en": "Cherry",     "icon": "🍒", "mult": 45, "base_prob": 1.0,  "tier": "HIGH"},
-}
-
-NAME_TO_ID = {}
-for _fid, _info in FRUITS_CATALOG.items():
-    NAME_TO_ID[_info["en"].lower()] = _fid
-    NAME_TO_ID[_info["ar"]] = _fid
-NAME_TO_ID["grape"] = 3
-
-
-def now_str():
-    return datetime.now().strftime("%H:%M:%S")
-
-
-def clamp(val, lo, hi):
-    return max(lo, min(hi, val))
-
-
-# ==============================================================================
-# مُرسل Firebase غير المتزامن (يمنع تأخير الفحص نهائياً)
-# ==============================================================================
-class AsyncFirebasePusher:
-    def __init__(self, url):
-        self.url = url
-        self._lock = threading.Lock()
-        self._latest_payload = None
-        self._event = threading.Event()
-        self._session = std_requests.Session()
-        self._thread = threading.Thread(target=self._worker, daemon=True)
-        self._thread.start()
-
-    def push(self, payload):
-        with self._lock:
-            self._latest_payload = json.loads(json.dumps(payload, ensure_ascii=False))
-        self._event.set()
-
-    def _worker(self):
-        while True:
-            self._event.wait()
-            self._event.clear()
-            with self._lock:
-                data = self._latest_payload
-                self._latest_payload = None
-            if data is not None:
-                try:
-                    self._session.put(self.url, json=data, timeout=4)
-                except Exception:
-                    pass
-
-
-fb_pusher = AsyncFirebasePusher(FIREBASE_URL)
-
-
-# ==============================================================================
-# BOT 01 — FRUIT RECOGNITION + DATA VALIDATOR
-# ==============================================================================
-class Bot01FruitRecognition:
-    def __init__(self):
-        self.name = "BOT 01 — التعرف على الفواكه"
-        self.status = "ينتظر البيانات"
-        self.reason = "يطابق الرموز والمضاعفات الثمانية ويرفض البيانات غير المؤكدة"
-        self.impact = "بوابة تنقية البيانات قبل دخولها للتحليل"
-        self.rejected_count = 0
-
-    def resolve_fruit(self, raw_id=None, raw_name=None):
-        fid = 0
-        if raw_id is not None:
-            try:
-                fid = int(raw_id)
-            except (ValueError, TypeError):
-                fid = 0
-        if fid not in FRUITS_CATALOG and raw_name:
-            clean_n = str(raw_name).strip()
-            fid = NAME_TO_ID.get(clean_n.lower(), 0) or NAME_TO_ID.get(clean_n, 0)
-        return FRUITS_CATALOG.get(fid)
-
-    def validate_strip(self, raw_items):
-        if not isinstance(raw_items, list) or len(raw_items) == 0:
-            self.status = "ينتظر البيانات"
-            self.reason = "شريط الفواكه فارغ في استجابة السيرفر"
-            self.impact = "حجب التحليل لحين وصول شريط صالح"
-            return {"valid": False, "items": [], "duplicates_in_row": 0}
-
-        cleaned = []
-        seen = set()
-        for entry in raw_items:
-            if not isinstance(entry, dict):
-                self.rejected_count += 1
-                continue
-            b_no = int(entry.get("bureauNo") or entry.get("id") or entry.get("round_id") or 0)
-            info = self.resolve_fruit(entry.get("fruitId"), entry.get("fruit") or entry.get("name"))
-            if b_no <= 0 or info is None:
-                self.rejected_count += 1
-                continue
-            if b_no in seen:
-                continue
-            seen.add(b_no)
-            cleaned.append({
-                "round_id": b_no,
-                "fruit_id": info["id"],
-                "en": info["en"],
-                "ar": info["ar"],
-                "icon": info["icon"],
-                "mult": info["mult"],
-                "tier": info["tier"],
-            })
-
-        if not cleaned:
-            self.status = "يكتشف خطراً"
-            self.reason = "تم رفض جميع عناصر الشريط لعدم تطابق المعرّفات"
-            self.impact = "منع التخمين وإجبار القرار على NO PLAY"
-            return {"valid": False, "items": [], "duplicates_in_row": 0}
-
-        cleaned.sort(key=lambda x: x["round_id"])
-        dup_run = 1
-        for i in range(len(cleaned) - 2, -1, -1):
-            if cleaned[i]["fruit_id"] == cleaned[-1]["fruit_id"]:
-                dup_run += 1
-            else:
-                break
-
-        last_f = cleaned[-1]
-        self.status = "يعمل"
-        self.reason = f"تم التحقق من {len(cleaned)} جولة | آخرها: {last_f['icon']} {last_f['ar']} ({last_f['mult']}x) | تكرار: {dup_run}"
-        self.impact = "بيانات معتمدة ونظيفة لبقية البوتات"
-        return {"valid": True, "items": cleaned, "duplicates_in_row": dup_run}
-
-
-# ==============================================================================
-# BOT 02 — LIVE STRIP READER (مراقب الجولة والعد التنازلي الفوري)
-# ==============================================================================
-class Bot02LiveStripReader:
-    def __init__(self):
-        self.name = "BOT 02 — مراقب الشريط الحي"
-        self.status = "ينتظر البيانات"
-        self.reason = "يراقب انتقال الجولات وتغير الشريط لحظة بلحظة"
-        self.impact = "يمنع التوقع المتأخر أثناء السحب"
-        self.last_sig = ""
-        self.last_ts = 0.0
-
-    def inspect_live_frame(self, round_id, bureau_ident, sec, is_draw, validated_items, token_ok=True):
-        now_ts = time.time()
-        if not token_ok:
-            self.status = "يحتاج إلى تحديث"
-            self.reason = "التوكن أو الكوكيز مرفوضة من السيرفر"
-            self.impact = "إيقاف الإشارات فوراً"
-            return {"ok": False, "phase": "AUTH_ERROR"}
-
-        if round_id <= 0 or not validated_items:
-            self.status = "فشل الاتصال"
-            self.reason = "بيانات الجولة أو الشريط غير مكتملة"
-            self.impact = "حجب التوقع لعدم اكتمال القراءة"
-            return {"ok": False, "phase": "INCOMPLETE"}
-
-        sig = f"{round_id}:{len(validated_items)}:{validated_items[-1]['round_id']}"
-        changed = (sig != self.last_sig)
-        gap = round(now_ts - self.last_ts, 2) if self.last_ts > 0 else 0.0
-        self.last_sig = sig
-        self.last_ts = now_ts
-
-        if is_draw or sec <= 4:
-            self.status = "يحلل"
-            self.reason = f"جولة #{round_id} في مرحلة السحب/الإغلاق ({sec}ث) — انتظار النتيجة"
-            self.impact = "تجميد الدخول لحين فتح الجولة التالية"
-            phase = "DRAWING"
-        else:
-            self.status = "يعمل"
-            self.reason = f"جولة #{round_id} مفتوحة ({sec}ث) | تحديث فوري ({gap}ث)"
-            self.impact = "الوقت مثالي للتحليل وإصدار القرار"
-            phase = "BETTING"
-
-        return {
-            "ok": True,
-            "phase": phase,
-            "round_id": round_id,
-            "second": sec,
-            "is_draw": is_draw,
-            "changed": changed
-        }
-
-
-# ==============================================================================
-# BOT 03 — HISTORY ANALYZER (تحليل آخر 100 جولة أو المتوفر)
-# ==============================================================================
-class Bot03HistoryAnalyzer:
-    def __init__(self):
-        self.name = "BOT 03 — محلل التاريخ (100 جولة)"
-        self.status = "ينتظر البيانات"
-        self.reason = "يحسب الفجوات والتكرارات والتتابعات لآخر 100 جولة"
-        self.impact = "يبني الأساس الإحصائي للتوقعات وكشف التغير"
-
-    def analyze(self, history_list):
-        window = history_list[-MAX_MEMORY_ROUNDS:]
-        n = len(window)
-        if n == 0:
-            self.status = "ينتظر البيانات"
-            self.reason = "لا توجد جولات مسجلة بعد"
-            self.impact = "لا يوجد تحليل تاريخي"
-            return {"count": 0, "fruits": {}, "recent_ids": [], "transitions": {}, "entropy": 1.0}
-
-        newest_first = list(reversed(window))
-        recent_ids = [x["fruit_id"] for x in newest_first]
-        recent_20 = recent_ids[:20]
-        older_80 = recent_ids[20:]
-
-        transitions = {fid: {} for fid in FRUITS_CATALOG}
-        for i in range(len(window) - 1):
-            a = window[i]["fruit_id"]
-            b = window[i + 1]["fruit_id"]
-            transitions[a][b] = transitions[a].get(b, 0) + 1
-
-        # حساب تشتت التوزيع (Entropy) في آخر 20 جولة
-        entropy = 0.0
-        for fid in FRUITS_CATALOG:
-            p = recent_20.count(fid) / len(recent_20)
-            if p > 0:
-                entropy -= p * math.log2(p)
-        norm_entropy = round(entropy / 3.0, 2)  # 1.0 = توزيع متوازن، منخفض = سيطرة فاكهة واحدة
-
-        fruits_stats = {}
-        for fid, info in FRUITS_CATALOG.items():
-            gap = n
-            for idx, past_id in enumerate(recent_ids):
-                if past_id == fid:
-                    gap = idx
-                    break
-
-            positions = [i for i, x in enumerate(recent_ids) if x == fid]
-            intervals = [positions[i + 1] - positions[i] for i in range(len(positions) - 1)]
-            avg_interval = round(sum(intervals) / len(intervals), 1) if intervals else round(100.0 / info["base_prob"], 1)
-
-            count_all = recent_ids.count(fid)
-            rate_all = round((count_all / n) * 100.0, 1)
-            rate_recent = round((recent_20.count(fid) / len(recent_20)) * 100.0, 1) if recent_20 else rate_all
-            rate_older = round((older_80.count(fid) / len(older_80)) * 100.0, 1) if older_80 else rate_all
-
-            fruits_stats[fid] = {
-                "id": fid,
-                "en": info["en"],
-                "ar": info["ar"],
-                "icon": info["icon"],
-                "mult": info["mult"],
-                "tier": info["tier"],
-                "base_prob": info["base_prob"],
-                "count": count_all,
-                "actual_rate": rate_all,
-                "recent_rate": rate_recent,
-                "older_rate": rate_older,
-                "drift": round(rate_recent - rate_older, 1),
-                "gap": gap,
-                "avg_interval": avg_interval,
-                "just_appeared": (recent_ids[0] == fid),
-                "double_appeared": (len(recent_ids) >= 2 and recent_ids[0] == fid and recent_ids[1] == fid),
-            }
-
-        self.status = "يعمل"
-        self.reason = f"تم تحليل {n}/100 جولة | توازن الطاولة: {int(norm_entropy*100)}% | آخر فائز: {newest_first[0]['icon']} {newest_first[0]['ar']}"
-        self.impact = "تغذية النماذج بالفجوات والانحرافات المحدثة"
-        return {
-            "count": n,
-            "fruits": fruits_stats,
-            "recent_ids": recent_ids,
-            "transitions": transitions,
-            "entropy": norm_entropy
-        }
-
-
-# ==============================================================================
-# BOT 04 — JAHFALA DETECTOR (كاشف الجحفلة والمخاطر الديناميكي لكل جولة)
-# ==============================================================================
-class Bot04JahfalaDetector:
-    def __init__(self):
-        self.name = "BOT 04 — كاشف الجحفلة والمخاطر"
-        self.status = "ينتظر البيانات"
-        self.reason = "يحلل 7 مؤشرات جحفلة في كل جولة قبل السماح باللعب"
-        self.impact = "يحجب اللعب في الجولات المتقلبة ويسمح به عند الاستقرار"
-        self.auto_stop_active = False
-        self.auto_stop_reason = ""
-        self.consecutive_play_losses = 0
-
-    def register_outcome(self, was_play, is_hit, round_id, fruit_info):
-        if was_play:
-            if is_hit:
-                self.consecutive_play_losses = 0
-            else:
-                self.consecutive_play_losses += 1
-                if self.consecutive_play_losses >= 2:
-                    self.auto_stop_active = True
-                    self.auto_stop_reason = f"إيقاف حماية تلقائي: خسارتان متتاليتان في وضع PLAY (آخرها جولة #{round_id} - {fruit_info['ar']})"
-
-    def reset_auto_stop(self):
-        self.auto_stop_active = False
-        self.auto_stop_reason = ""
-        self.consecutive_play_losses = 0
-
-    def evaluate(self, current_round_id, history_list, history_analysis, pattern_report, model_divergence, wf_accuracy, error_memory):
-        n = history_analysis.get("count", 0)
-        if n < 10:
-            self.status = "ينتظر البيانات"
-            self.reason = f"البيانات غير كافية ({n}/10 جولات كحد أدنى)"
-            self.impact = "جولة لا يمكن تحليلها -> إيقاف اللعب"
-            return {
-                "risk_level": "UNANALYZABLE",
-                "risk_label": "جولة لا يمكن تحليلها (نقص بيانات)",
-                "jahfala_score": 85,
-                "reason": self.reason,
-                "triggers": [f"عدد الجولات المتاحة ({n}) أقل من الحد الأدنى الآمن (10 جولات)"],
-                "auto_stop": self.auto_stop_active,
-                "pattern_sig": "INIT",
-            }
-
-        newest_first = list(reversed(history_list[-MAX_MEMORY_ROUNDS:]))
-        ids = [x["fruit_id"] for x in newest_first]
-        mults = [x["mult"] for x in newest_first]
-        entropy = history_analysis.get("entropy", 0.85)
-
-        triggers = []
-        score = 10  # خط أساس منخفض للطاولة الهادئة
-
-        # 1. جحفلة التكرار المتتالي
-        streak = 1
-        for i in range(1, len(ids)):
-            if ids[i] == ids[0]:
-                streak += 1
-            else:
-                break
-        if streak >= 3:
-            score += 48
-            triggers.append(f"جحفلة تكرار حادة: {FRUITS_CATALOG[ids[0]]['ar']} تكررت {streak} مرات متتالية")
-        elif streak == 2:
-            score += 16
-            triggers.append(f"تكرار مزدوج لفاكهة {FRUITS_CATALOG[ids[0]]['ar']} — احتمال ارتداد")
-
-        # 2. نمط التناوب الفخي (ABAB)
-        if len(ids) >= 4 and ids[0] == ids[2] and ids[1] == ids[3] and ids[0] != ids[1]:
-            score += 22
-            triggers.append(f"تناوب متكرر (ABAB) بين {FRUITS_CATALOG[ids[0]]['ar']} و {FRUITS_CATALOG[ids[1]]['ar']}")
-
-        # 3. صدمة المضاعفات الكبيرة (25x / 45x)
-        if mults[0] >= 25:
-            score += 46
-            triggers.append(f"تذبذب مرتفع بعد مضاعف كبير ({mults[0]}x) في الجولة السابقة مباشرة")
-        elif mults[0] == 15:
-            score += 18
-            triggers.append("ظهور مانجو (15x) — مراقبة استقرار الطاولة")
-        elif len(mults) >= 2 and mults[1] >= 25:
-            score += 14
-            triggers.append("أثر ارتدادي لمضاعف 25x/45x قبل جولتين")
-
-        # 4. انحباس 5x الطويل (خطر كسر مفاجئ بمضاعف عالٍ)
-        low_run = 0
-        for m in mults:
-            if m == 5:
-                low_run += 1
-            else:
-                break
-        if low_run >= 10:
-            score += 24
-            triggers.append(f"انحباس 5x لمدة {low_run} جولات — احتمال كسر مفاجئ بمضاعف عالٍ")
-        elif low_run >= 7:
-            score += 10
-            triggers.append(f"سلسلة {low_run} جولات 5x متتالية")
-
-        # 5. اختلال توازن الطاولة (Entropy منخفض)
-        if entropy < 0.72:
-            score += 16
-            triggers.append(f"انحراف حاد في توزيع الفواكه (توازن {int(entropy*100)}%)")
-
-        # 6. تضارب البوتات والنماذج
-        if model_divergence >= 18.0:
-            score += 24
-            triggers.append(f"تضارب كبير بين النماذج الإحصائية ({model_divergence:.1f}%)")
-        elif model_divergence >= 13.0:
-            score += 10
-            triggers.append(f"تباين متوسط بين تقديرات النماذج ({model_divergence:.1f}%)")
-
-        # 7. ذاكرة الجحفلات السابقة بنفس التوقيع
-        current_sig = f"S{min(streak,3)}_M{mults[0]}_L{min(low_run,10)}"
-        past_traps = sum(1 for e in error_memory[-35:] if e.get("pattern_sig") == current_sig)
-        if past_traps >= 2:
-            score += 22
-            triggers.append(f"ذاكرة الأخطاء: التوقيع ({current_sig}) سبق {past_traps} جحفلات مسجلة")
-
-        if wf_accuracy["tested"] >= 10 and wf_accuracy["rate"] < 52.0:
-            score += 24
-            triggers.append(f"انخفاض دقة الاختبار خارج العينة ({wf_accuracy['rate']}%)")
-
-        if self.auto_stop_active:
-            score = max(score, 85)
-            triggers.insert(0, self.auto_stop_reason)
-
-        score = int(clamp(score, 6, 98))
-
-        if self.auto_stop_active or score >= 52:
-            risk_level = "HIGH_RISK"
-            risk_label = "جولة عالية المخاطر (مؤشر جحفلة)"
-            self.status = "يكتشف خطراً"
-        elif score >= 35:
-            risk_level = "UNCLEAR"
-            risk_label = "جولة غير واضحة / تذبذب متوسط"
-            self.status = "يحلل"
-        else:
-            risk_level = "LOW_RISK"
-            risk_label = "جولة منخفضة المخاطر وفق البيانات"
-            self.status = "يعمل"
-
-        self.reason = triggers[0] if triggers else f"جولة #{current_round_id}: الطاولة متوازنة ومؤشر الجحفلة منخفض ({score}%)"
-        self.impact = f"{risk_label} ({score}%)"
-
-        return {
-            "risk_level": risk_level,
-            "risk_label": risk_label,
-            "jahfala_score": score,
-            "reason": self.reason,
-            "triggers": triggers,
-            "auto_stop": self.auto_stop_active,
-            "pattern_sig": current_sig,
-        }
-
-
-# ==============================================================================
-# BOT 05 — PATTERN INTELLIGENCE + OUT-OF-SAMPLE VALIDATOR
-# ==============================================================================
-class Bot05PatternIntelligence:
-    def __init__(self):
-        self.name = "BOT 05 — ذكاء الأنماط وكشف الوهم"
-        self.status = "ينتظر البيانات"
-        self.reason = "يختبر الأنماط خارج عينة التدريب لكشف الأنماط الوهمية"
-        self.impact = "يمنع الاعتماد على تتابعات عشوائية غير حقيقية"
-
-    def analyze_patterns(self, history_list):
-        n = len(history_list)
-        if n < 12:
-            self.status = "ينتظر البيانات"
-            self.reason = f"بانتظار 12 جولة لاختبار الأنماط ({n}/12)"
-            self.impact = "تعطيل وزن التتابعات مؤقتاً"
-            return {
-                "valid_out_of_sample": False,
-                "out_of_sample_score": 0.0,
-                "illusory_warning": None,
-                "favored_by_transition": {},
-                "window_consistency": 0.0
-            }
-
-        split_idx = max(6, int(n * 0.7))
-        train_slice = history_list[:split_idx]
-        test_slice = history_list[split_idx:]
-
-        train_trans = {fid: {} for fid in FRUITS_CATALOG}
-        for i in range(len(train_slice) - 1):
-            a = train_slice[i]["fruit_id"]
-            b = train_slice[i + 1]["fruit_id"]
-            train_trans[a][b] = train_trans[a].get(b, 0) + 1
-
-        oos_hits = 0
-        oos_total = 0
-        for i in range(len(test_slice) - 1):
-            a = test_slice[i]["fruit_id"]
-            actual_next = test_slice[i + 1]["fruit_id"]
-            row = train_trans.get(a, {})
-            if row:
-                top_4_next = sorted(row.keys(), key=lambda k: row[k], reverse=True)[:4]
-                oos_total += 1
-                if actual_next in top_4_next:
-                    oos_hits += 1
-
-        oos_rate = round((oos_hits / oos_total) * 100.0, 1) if oos_total > 0 else 50.0
-
-        w15 = [x["fruit_id"] for x in history_list[-15:]]
-        w50 = [x["fruit_id"] for x in history_list[-50:]]
-        diff_sum = sum(abs((w15.count(f)/len(w15)) - (w50.count(f)/len(w50))) for f in FRUITS_CATALOG)
-        window_consistency = round(clamp(100.0 - (diff_sum * 55.0), 15.0, 98.0), 1)
-
-        illusory_warning = None
-        if oos_total >= 4 and oos_rate < 50.0:
-            illusory_warning = f"نمط وهمي: التتابعات حققت {oos_rate}% فقط خارج العينة"
-
-        last_fid = history_list[-1]["fruit_id"]
-        last_row = train_trans.get(last_fid, {})
-        row_total = sum(last_row.values()) or 1
-        favored_by_transition = {
-            fid: round((last_row.get(fid, 0) / row_total) * 100.0, 1)
-            for fid in FRUITS_CATALOG
-        }
-
-        self.status = "يكتشف خطراً" if illusory_warning else "يعمل"
-        self.reason = illusory_warning or f"دقة خارج العينة: {oos_rate}% | اتساق النوافذ: {window_consistency}%"
-        self.impact = "يضبط وزن التتابعات في محرك التوقعات"
-
-        return {
-            "valid_out_of_sample": (illusory_warning is None),
-            "out_of_sample_score": oos_rate,
-            "illusory_warning": illusory_warning,
-            "favored_by_transition": favored_by_transition,
-            "window_consistency": window_consistency
-        }
-
-
-# ==============================================================================
-# BOT 06 — PREDICTION ENGINE (يختار أقوى 4 خانات فقط في كل جولة)
-# ==============================================================================
-class Bot06PredictionEngine:
-    def __init__(self):
-        self.name = "BOT 06 — محرك التوقعات (4 خانات فقط)"
-        self.status = "ينتظر البيانات"
-        self.reason = "يدمج 4 نماذج إحصائية لاختيار أقوى 4 خانات في الجولة"
-        self.impact = "يحدد الخانات الأربع المرشحة ونسبة كل خانة"
-        self.model_weights = {
-            "bayesian_deficit": 0.32,
-            "cycle_gap": 0.28,
-            "markov_transition": 0.20,
-            "mean_reversion": 0.20,
-        }
-
-    def predict(self, history_analysis, pattern_report):
-        n = history_analysis.get("count", 0)
-        fstats = history_analysis.get("fruits", {})
-        if n == 0 or not fstats:
-            self.status = "ينتظر البيانات"
-            self.reason = "لا توجد بيانات كافية لحساب الاحتمالات"
-            self.impact = "لا يوجد ترشيح"
-            return {"slots": [], "all_probs": {}, "divergence": 100.0, "confidence": 0, "top4_sum": 0}
-
-        m1_scores, m2_scores, m3_scores, m4_scores = {}, {}, {}, {}
-        trans_map = pattern_report.get("favored_by_transition", {})
-        trans_trust = 1.0 if pattern_report.get("valid_out_of_sample") else 0.3
-
-        for fid, st in fstats.items():
-            base = st["base_prob"]
-            # 1. عجز الظهور التاريخي (Bayesian Deficit)
-            deficit = max(-8.0, base - st["actual_rate"])
-            m1_scores[fid] = max(1.0, base + deficit * 0.65)
-
-            # 2. ضغط الفجوة الزمنية (Cycle Gap)
-            exp_cycle = st["avg_interval"] if st["avg_interval"] > 0 else 5.0
-            gap_ratio = clamp(st["gap"] / exp_cycle, 0.0, 2.2)
-            tier_factor = 1.0 if st["tier"] == "LOW" else (0.68 if st["tier"] == "MID" else 0.30)
-            m2_scores[fid] = max(1.0, base * (0.65 + 0.55 * gap_ratio * tier_factor))
-
-            # 3. مصفوفة الانتقال (Markov Transition)
-            t_prob = trans_map.get(fid, base)
-            m3_scores[fid] = max(1.0, (base * (1.0 - 0.5 * trans_trust)) + (t_prob * 0.5 * trans_trust))
-
-            # 4. الارتداد للمتوسط ومنع فخ التكرار المباشر (Mean Reversion)
-            repeat_penalty = 0.42 if st["double_appeared"] else (0.70 if st["just_appeared"] else 1.10)
-            short_deficit = max(-10.0, base - st["recent_rate"])
-            m4_scores[fid] = max(1.0, (base + short_deficit * 0.5) * repeat_penalty)
-
-        def normalize_dict(d):
-            s = sum(d.values()) or 1.0
-            return {k: (v / s) * 100.0 for k, v in d.items()}
-
-        p1 = normalize_dict(m1_scores)
-        p2 = normalize_dict(m2_scores)
-        p3 = normalize_dict(m3_scores)
-        p4 = normalize_dict(m4_scores)
-
-        divergences = [max(p1[f], p2[f], p3[f], p4[f]) - min(p1[f], p2[f], p3[f], p4[f]) for f in FRUITS_CATALOG]
-        model_divergence = round(sum(divergences) / len(divergences), 2)
-
-        w = self.model_weights
-        combined = {
-            fid: (
-                p1[fid] * w["bayesian_deficit"]
-                + p2[fid] * w["cycle_gap"]
-                + p3[fid] * w["markov_transition"]
-                + p4[fid] * w["mean_reversion"]
-            )
-            for fid in FRUITS_CATALOG
-        }
-
-        final_probs = normalize_dict(combined)
-        ranked_ids = sorted(final_probs.keys(), key=lambda k: final_probs[k], reverse=True)
-
-        # دائماً 4 خانات فقط
-        top_4_slots = []
-        for rank_idx, fid in enumerate(ranked_ids[:4], start=1):
-            st = fstats[fid]
-            prob_val = round(final_probs[fid], 1)
-            reason_txt = (
-                f"غياب {st['gap']} جولة (المتوسط {st['avg_interval']}) • ظهور {st['actual_rate']}%"
-                if st["gap"] >= st["avg_interval"]
-                else f"توازن إحصائي ({st['actual_rate']}%) • غياب {st['gap']} جولة"
-            )
-            slot_conf = int(clamp(round(prob_val * 3.2 - model_divergence * 0.5), 40, 86))
-            top_4_slots.append({
-                "rank": rank_idx,
-                "id": fid,
-                "en": st["en"],
-                "ar": st["ar"],
-                "icon": st["icon"],
-                "mult": st["mult"],
-                "prob": prob_val,
-                "confidence": slot_conf,
-                "gap": st["gap"],
-                "actual_rate": st["actual_rate"],
-                "reason": reason_txt
-            })
-
-        top4_sum = round(sum(x["prob"] for x in top_4_slots), 1)
-        overall_conf = int(clamp(round(top4_sum - model_divergence * 0.45), 35, 88))
-
-        self.status = "يعمل"
-        self.reason = f"أقوى 4 خانات بمجموع احتمال {top4_sum}% | ثقة التحليل: {overall_conf}%"
-        self.impact = f"المرشح الأول: {top_4_slots[0]['icon']} {top_4_slots[0]['ar']} ({top_4_slots[0]['prob']}%)"
-
-        return {
-            "slots": top_4_slots,
-            "all_probs": {FRUITS_CATALOG[k]["en"]: round(v, 1) for k, v in final_probs.items()},
-            "sub_models": {"m1": p1, "m2": p2, "m3": p3, "m4": p4},
-            "divergence": model_divergence,
-            "confidence": overall_conf,
-            "top4_sum": top4_sum,
-            "disclaimer": "تقديرات إحصائية مبنية على تحليل السجل وليست ضماناً للربح"
-        }
-
-
-# ==============================================================================
-# BOT 07 — SELF LEARNING + ERROR MEMORY + WALK-FORWARD SELF-TESTER
-# ==============================================================================
-class Bot07SelfLearning:
-    def __init__(self):
-        self.name = "BOT 07 — التعلم الذاتي والاختبار"
-        self.status = "يعمل"
-        self.reason = "يقارن التوقع بالنتيجة الحقيقية ويحدّث أوزان النماذج"
-        self.impact = "يمنع تكرار الجحفلات ويقيس التفوق على خط الأساس"
-        self.error_memory = []
-        self.prediction_log = []
-        self.stats = {
-            "total_evaluated": 0,
-            "total_hits": 0,
-            "overall_accuracy": 0.0,
-            "play_total": 0,
-            "play_hits": 0,
-            "play_accuracy": 0.0,
-            "no_play_total": 0,
-            "no_play_avoided_traps": 0,
-            "false_alarms": 0,
-            "walk_forward_tested": 0,
-            "walk_forward_hits": 0,
-            "walk_forward_rate": 0.0,
-            "random_baseline_rate": 50.0,
-            "static_5x_baseline_rate": 0.0,
-            "static_5x_hits": 0,
-            "per_fruit": {info["en"]: {"predicted": 0, "hits": 0} for info in FRUITS_CATALOG.values()}
-        }
-        self.model_ema_scores = {
-            "bayesian_deficit": 0.55,
-            "cycle_gap": 0.55,
-            "markov_transition": 0.50,
-            "mean_reversion": 0.52,
-        }
-
-    def evaluate_round(self, round_id, actual_fruit_id, saved_pred, prediction_engine, jahfala_detector):
-        if not saved_pred or saved_pred.get("evaluated"):
-            return None
-
-        saved_pred["evaluated"] = True
-        actual_info = FRUITS_CATALOG[actual_fruit_id]
-        chosen_ids = [s["id"] for s in saved_pred["slots"]]
-        decision = saved_pred["decision"]
-        is_hit = actual_fruit_id in chosen_ids
-
-        self.stats["total_evaluated"] += 1
-        self.stats["walk_forward_tested"] += 1
-        if is_hit:
-            self.stats["total_hits"] += 1
-            self.stats["walk_forward_hits"] += 1
-
-        if actual_fruit_id in (1, 2, 3, 4):
-            self.stats["static_5x_hits"] += 1
-
-        t_eval = self.stats["total_evaluated"]
-        self.stats["overall_accuracy"] = round((self.stats["total_hits"] / t_eval) * 100.0, 1)
-        self.stats["walk_forward_rate"] = round((self.stats["walk_forward_hits"] / t_eval) * 100.0, 1)
-        self.stats["static_5x_baseline_rate"] = round((self.stats["static_5x_hits"] / t_eval) * 100.0, 1)
-
-        for s in saved_pred["slots"]:
-            en = s["en"]
-            self.stats["per_fruit"][en]["predicted"] += 1
-            if s["id"] == actual_fruit_id:
-                self.stats["per_fruit"][en]["hits"] += 1
-
-        if decision == "PLAY":
-            self.stats["play_total"] += 1
-            if is_hit:
-                self.stats["play_hits"] += 1
-            self.stats["play_accuracy"] = round((self.stats["play_hits"] / self.stats["play_total"]) * 100.0, 1)
-            jahfala_detector.register_outcome(True, is_hit, round_id, actual_info)
-        elif decision == "NO PLAY":
-            self.stats["no_play_total"] += 1
-            if not is_hit:
-                self.stats["no_play_avoided_traps"] += 1
-            else:
-                self.stats["false_alarms"] += 1
-            jahfala_detector.register_outcome(False, is_hit, round_id, actual_info)
-
-        sub = saved_pred.get("sub_models", {})
-        key_map = {"bayesian_deficit": "m1", "cycle_gap": "m2", "markov_transition": "m3", "mean_reversion": "m4"}
-        for m_name, sub_key in key_map.items():
-            m_probs = sub.get(sub_key, {})
-            if m_probs:
-                m_top4 = sorted(m_probs.keys(), key=lambda k: m_probs[k], reverse=True)[:4]
-                m_hit = 1.0 if actual_fruit_id in m_top4 else 0.0
-                self.model_ema_scores[m_name] = (self.model_ema_scores[m_name] * 0.9) + (m_hit * 0.1)
-
-        tot_ema = sum(self.model_ema_scores.values()) or 1.0
-        for m_name in prediction_engine.model_weights:
-            prediction_engine.model_weights[m_name] = round(self.model_ema_scores[m_name] / tot_ema, 3)
-
-        error_type = "NONE"
-        if not is_hit:
-            if actual_info["mult"] >= 25:
-                error_type = "HIGH_MULT_JAHFALA"
-            elif saved_pred.get("risk_level") == "HIGH_RISK":
-                error_type = "DETECTED_TRAP"
-            else:
-                error_type = "MISSED_LOW_TIER"
-
-            self.error_memory.append({
-                "round_id": round_id,
-                "time": now_str(),
-                "decision": decision,
-                "actual_fruit": actual_info["ar"],
-                "actual_mult": actual_info["mult"],
-                "predicted_4": [s["ar"] for s in saved_pred["slots"]],
-                "error_type": error_type,
-                "pattern_sig": saved_pred.get("pattern_sig", ""),
-                "was_wrong_play": (decision == "PLAY")
-            })
-            if len(self.error_memory) > 60:
-                self.error_memory.pop(0)
-
-        self.prediction_log.append({
-            "round_id": round_id,
-            "time": now_str(),
-            "decision": decision,
-            "predicted_4": [f"{s['icon']}{s['ar']}" for s in saved_pred["slots"]],
-            "actual": f"{actual_info['icon']}{actual_info['ar']} ({actual_info['mult']}x)",
-            "hit": is_hit,
-            "error_type": error_type
-        })
-        if len(self.prediction_log) > 80:
-            self.prediction_log.pop(0)
-
-        self.status = "يعمل"
-        self.reason = f"دقة PLAY: {self.stats['play_accuracy']}% | تفادي جحفلات: {self.stats['no_play_avoided_traps']} | خارج العينة: {self.stats['walk_forward_rate']}%"
-        self.impact = "تحديث أوزان النماذج الأربعة بعد كل جولة"
-        return {"hit": is_hit, "error_type": error_type, "decision": decision}
-
-
-# ==============================================================================
-# BOT 08 — FINAL DECISION MASTER (البوت المركزي للتنبيه باللعب أو التوقف)
-# ==============================================================================
-class Bot08FinalDecisionMaster:
-    def __init__(self):
-        self.name = "BOT 08 — البوت المركزي (القرار النهائي)"
-        self.status = "ينتظر البيانات"
-        self.reason = "يقرر PLAY أو CAUTION أو NO PLAY في كل جولة مع أولوية الحماية"
-        self.impact = "ينبهك فوراً عند وجود جولة منخفضة المخاطر أو يحجب الجحفلة"
-
-    def decide(self, strip_ok, live_ok, live_phase, sec, history_count, jahfala_report, pred_report, self_learning, settings):
-        min_rounds = int(settings.get("min_rounds", 10))
-        max_risk_for_play = int(settings.get("max_risk_for_play", 34))
-        min_conf_for_play = int(settings.get("min_conf_for_play", 56))
-
-        if not strip_ok or not live_ok:
-            self.status = "فشل الاتصال"
-            self.reason = "بيانات الشريط غير مكتملة أو الاتصال متوقف"
-            self.impact = "قرار إلزامي: NO PLAY"
-            return {
-                "decision": "NO PLAY",
-                "badge_ar": "⛔ لا تلعب — انقطاع أو نقص قراءة (NO PLAY)",
-                "color": "RED",
-                "summary": "توقفت الإشارة لحين استقرار قراءة الشريط من السيرفر.",
-                "show_predictions": False,
-                "alert_play": False
-            }
-
-        if history_count < min_rounds:
-            self.status = "ينتظر البيانات"
-            self.reason = f"تم رصد {history_count}/{min_rounds} جولات"
-            self.impact = "قرار إلزامي: NO PLAY"
-            return {
-                "decision": "NO PLAY",
-                "badge_ar": f"⛔ تجميع البيانات ({history_count}/{min_rounds}) — NO PLAY",
-                "color": "RED",
-                "summary": "النظام يراقب الجولات لبناء الذاكرة الإحصائية قبل إصدار أي إشارة لعب.",
-                "show_predictions": False,
-                "alert_play": False
-            }
-
-        risk_level = jahfala_report["risk_level"]
-        risk_score = jahfala_report["jahfala_score"]
-        conf = pred_report.get("confidence", 0)
-        wf_tested = self_learning.stats["walk_forward_tested"]
-        wf_rate = self_learning.stats["walk_forward_rate"]
-        base_rate = self_learning.stats["static_5x_baseline_rate"]
-
-        # 1. حجب فوري عند ارتفاع مؤشر الجحفلة
-        if risk_level in ("HIGH_RISK", "UNANALYZABLE") or jahfala_report.get("auto_stop"):
-            self.status = "يكتشف خطراً"
-            self.reason = jahfala_report["reason"]
-            self.impact = "حجب الخانات الأربع وإصدار NO PLAY"
-            return {
-                "decision": "NO PLAY",
-                "badge_ar": "🚨 جحفلة محتملة — لا تلعب أبداً (NO PLAY)",
-                "color": "RED",
-                "summary": f"تحذير خطر ({risk_score}%): {jahfala_report['reason']}",
-                "show_predictions": False,
-                "alert_play": False
-            }
-
-        # 2. حجب إذا كان الأداء خارج العينة أضعف من خط الأساس
-        if wf_tested >= 14 and wf_rate < max(50.0, base_rate - 6.0):
-            self.status = "يكتشف خطراً"
-            self.reason = f"دقة خارج العينة ({wf_rate}%) أقل من خط الأساس ({base_rate}%)"
-            self.impact = "خفض القرار إلى NO PLAY لحين تحسن الدقة"
-            return {
-                "decision": "NO PLAY",
-                "badge_ar": "⛔ أداء ضعيف — لا تلعب (NO PLAY)",
-                "color": "RED",
-                "summary": f"الاختبار الذاتي ({wf_rate}%) لم يتجاوز خط الأساس بعد.",
-                "show_predictions": False,
-                "alert_play": False
-            }
-
-        # 3. مرحلة السحب أو بقاء أقل من 5 ثوانٍ -> تنبيه انتظار الجولة القادمة
-        if live_phase == "DRAWING" or sec <= 4:
-            self.status = "يحلل"
-            self.reason = f"انتهى وقت الرهان ({sec}ث) — انتظار نتيجة السحب"
-            self.impact = "تجميد الدخول حتى تفتح الجولة التالية"
-            return {
-                "decision": "CAUTION",
-                "badge_ar": "⏳ جاري السحب — انتظر الجولة القادمة",
-                "color": "AMBER",
-                "summary": "أُغلق وقت الرهان لهذه الجولة، استعد لقراءة الجولة الجديدة فور ظهورها.",
-                "show_predictions": True,
-                "alert_play": False
-            }
-
-        # 4. جولة منخفضة المخاطر ومستقرة -> تنبيه PLAY واضح مع الخانات الأربع
-        if risk_level == "LOW_RISK" and risk_score <= max_risk_for_play and conf >= min_conf_for_play:
-            self.status = "يعمل"
-            self.reason = f"طاولة مستقرة (خطر {risk_score}%) وثقة {conf}% — وقت كافٍ ({sec}ث)"
-            self.impact = "تنبيه PLAY نشط مع الخانات الأربع"
-            return {
-                "decision": "PLAY",
-                "badge_ar": "✅ جولة منخفضة المخاطر — العب بتركيز (PLAY)",
-                "color": "GREEN",
-                "summary": f"مؤشر الجحفلة منخفض ({risk_score}%) والبوتات متوافقة ({conf}%) — اختر من الخانات الأربع بإدارة رأس مال.",
-                "show_predictions": True,
-                "alert_play": True
-            }
-
-        # 5. حالة حذر متوسطة
-        self.status = "يحلل"
-        self.reason = f"مؤشر تذبذب متوسط ({risk_score}%) أو ثقة ({conf}%)"
-        self.impact = "إصدار CAUTION للمراقبة"
-        return {
-            "decision": "CAUTION",
-            "badge_ar": "⚠️ حذر — ثقة محدودة (CAUTION)",
-            "color": "AMBER",
-            "summary": f"توجد إشارات تذبذب متوسطة ({risk_score}%) — يُفضّل الانتظار لجولة أوضح أو تقليل الرهان.",
-            "show_predictions": True,
-            "alert_play": False
-        }
-
-
-# ==============================================================================
-# NEXUS ORCHESTRATOR
-# ==============================================================================
-class NexusOrchestrator:
-    def __init__(self):
-        self.bot1 = Bot01FruitRecognition()
-        self.bot2 = Bot02LiveStripReader()
-        self.bot3 = Bot03HistoryAnalyzer()
-        self.bot4 = Bot04JahfalaDetector()
-        self.bot5 = Bot05PatternIntelligence()
-        self.bot6 = Bot06PredictionEngine()
-        self.bot7 = Bot07SelfLearning()
-        self.bot8 = Bot08FinalDecisionMaster()
-
-        self.history = []
-        self.pending_predictions = {}
-        self.logs = []
-        self.settings = {
-            "min_rounds": 10,
-            "max_risk_for_play": 34,
-            "min_conf_for_play": 56
-        }
-        self.live_state = {
-            "system_name": "FAWAKIHAI NEXUS AI — MULTI BOT INTELLIGENCE SYSTEM",
-            "connected": False,
-            "token_status": "CHECKING",
-            "last_sync": "",
-            "ping_ms": 0,
-            "user_id": str(USER_ID),
-            "balance": 0,
-            "day_profit": 0,
-            "memory_count": 0,
-            "current_round": {"id": 0, "second": 0, "is_draw": False, "last_winner": None, "last_winner_ar": "--", "last_mult": 5},
-            "locked_round": 0,
-            "decision": {
-                "decision": "NO PLAY",
-                "badge_ar": "⛔ بانتظار البيانات (NO PLAY)",
-                "color": "RED",
-                "summary": "جاري تهيئة البوتات الثمانية...",
-                "show_predictions": False,
-                "alert_play": False
-            },
-            "prediction": {"slots": [], "raw_slots": [], "all_probs": {}, "confidence": 0, "divergence": 0},
-            "jahfala": {"risk_level": "UNANALYZABLE", "risk_label": "بانتظار البيانات", "jahfala_score": 50, "reason": "", "triggers": [], "auto_stop": False},
-            "patterns": {},
-            "bots": [],
-            "stats": self.bot7.stats,
-            "error_memory": [],
-            "prediction_log": [],
-            "history": [],
-            "settings": self.settings,
-            "logs": []
-        }
-
-    def log(self, tag, msg):
-        line = f"[{now_str()}] [{tag}] {msg}"
-        self.logs.append(line)
-        if len(self.logs) > 40:
-            self.logs.pop(0)
-        self.live_state["logs"] = self.logs[-25:]
-        print(line, flush=True)
-
-    def save_disk(self):
-        try:
-            with open(LOCAL_DB_FILE, "w", encoding="utf-8") as f:
-                json.dump({
-                    "history": self.history[-MAX_MEMORY_ROUNDS:],
-                    "stats": self.bot7.stats,
-                    "model_weights": self.bot6.model_weights,
-                    "model_ema_scores": self.bot7.model_ema_scores,
-                    "error_memory": self.bot7.error_memory[-60:],
-                    "prediction_log": self.bot7.prediction_log[-80:],
-                    "settings": self.settings
-                }, f, ensure_ascii=False, indent=2)
-        except Exception:
-            pass
-
-    def load_state(self):
-        if os.path.exists(LOCAL_DB_FILE):
-            try:
-                with open(LOCAL_DB_FILE, "r", encoding="utf-8") as f:
-                    doc = json.load(f)
-                self.history = (doc.get("history") or [])[-MAX_MEMORY_ROUNDS:]
-                if isinstance(doc.get("stats"), dict):
-                    self.bot7.stats.update(doc["stats"])
-                if isinstance(doc.get("model_weights"), dict):
-                    self.bot6.model_weights.update(doc["model_weights"])
-                if isinstance(doc.get("model_ema_scores"), dict):
-                    self.bot7.model_ema_scores.update(doc["model_ema_scores"])
-                if isinstance(doc.get("error_memory"), list):
-                    self.bot7.error_memory = doc["error_memory"]
-                if isinstance(doc.get("prediction_log"), list):
-                    self.bot7.prediction_log = doc["prediction_log"]
-                if isinstance(doc.get("settings"), dict):
-                    self.settings.update(doc["settings"])
-                self.log("MEM", f"تم استرجاع {len(self.history)}/100 جولة من الذاكرة المحلية.")
-                return
-            except Exception:
-                pass
-
-        try:
-            r = std_requests.get(FIREBASE_URL, timeout=5)
-            if r.status_code == 200 and isinstance(r.json(), dict):
-                fb = r.json()
-                restored = []
-                for item in (fb.get("history") or []):
-                    info = self.bot1.resolve_fruit(None, item.get("fruit"))
-                    rid = int(item.get("id", 0))
-                    if rid > 0 and info:
-                        restored.append({
-                            "round_id": rid,
-                            "fruit_id": info["id"],
-                            "en": info["en"],
-                            "ar": info["ar"],
-                            "icon": info["icon"],
-                            "mult": info["mult"],
-                            "time": item.get("time") or now_str()
-                        })
-                self.history = restored[-MAX_MEMORY_ROUNDS:]
-                if isinstance(fb.get("stats"), dict):
-                    self.bot7.stats.update(fb["stats"])
-                self.log("MEM", f"تم استرجاع {len(self.history)}/100 جولة من Firebase.")
-        except Exception:
-            pass
-
-    def get_bots_panel(self):
-        bots = [self.bot1, self.bot2, self.bot3, self.bot4, self.bot5, self.bot6, self.bot7, self.bot8]
-        return [
-            {"id": f"BOT 0{i}", "name": b.name, "status": b.status, "reason": b.reason, "impact": b.impact}
-            for i, b in enumerate(bots, start=1)
-        ]
-
-    def ingest_finished_round(self, round_id, fruit_id, ts=None):
-        if round_id <= 0 or fruit_id not in FRUITS_CATALOG:
-            return False
-        if any(x["round_id"] == round_id for x in self.history[-60:]):
-            return False
-        if self.history and self.history[-1]["round_id"] > 100 and round_id < 25:
-            self.history = self.history[-85:]
-
-        info = FRUITS_CATALOG[fruit_id]
-        self.history.append({
-            "round_id": round_id,
-            "fruit_id": fruit_id,
-            "en": info["en"],
-            "ar": info["ar"],
-            "icon": info["icon"],
-            "mult": info["mult"],
-            "time": ts or now_str()
-        })
-        if len(self.history) > MAX_MEMORY_ROUNDS:
-            self.history = self.history[-MAX_MEMORY_ROUNDS:]
-
-        saved_pred = self.pending_predictions.get(round_id)
-        eval_res = self.bot7.evaluate_round(round_id, fruit_id, saved_pred, self.bot6, self.bot4)
-        if eval_res:
-            mark = "✅ صح" if eval_res["hit"] else f"❌ خطأ ({eval_res['error_type']})"
-            self.log("LEARN", f"جولة #{round_id} -> {info['icon']} {info['ar']} ({info['mult']}x) | [{eval_res['decision']}] | {mark}")
-        else:
-            self.log("ROUND", f"تسجيل جولة #{round_id} -> {info['icon']} {info['ar']} ({info['mult']}x) [{len(self.history)}/100]")
-
-        self.save_disk()
-        return True
-
-    def run_cycle(self, round_id, bureau_ident, sec, is_draw, raw_strip_items, token_ok=True, ping_ms=0, balance=0, day_profit=0):
-        strip_res = self.bot1.validate_strip(raw_strip_items)
-        if strip_res["valid"]:
-            for item in strip_res["items"]:
-                self.ingest_finished_round(item["round_id"], item["fruit_id"])
-
-        live_res = self.bot2.inspect_live_frame(
-            round_id, bureau_ident, sec, is_draw, strip_res["items"], token_ok=token_ok
-        )
-        hist_analysis = self.bot3.analyze(self.history)
-        pattern_report = self.bot5.analyze_patterns(self.history)
-        pred_report = self.bot6.predict(hist_analysis, pattern_report)
-        jahfala_report = self.bot4.evaluate(
-            round_id,
-            self.history,
-            hist_analysis,
-            pattern_report,
-            pred_report.get("divergence", 100.0),
-            {"tested": self.bot7.stats["walk_forward_tested"], "rate": self.bot7.stats["walk_forward_rate"]},
-            self.bot7.error_memory
-        )
-        decision_report = self.bot8.decide(
-            strip_res["valid"],
-            live_res["ok"],
-            live_res.get("phase", "DRAWING"),
-            sec,
-            hist_analysis["count"],
-            jahfala_report,
-            pred_report,
-            self.bot7,
-            self.settings
-        )
-
-        # حفظ توقع الجولة الحالية مرة واحدة عند فتح الرهان لتقييمه عند انتهائها
-        if round_id > 0 and strip_res["valid"] and not is_draw and round_id not in self.pending_predictions and pred_report["slots"]:
-            self.pending_predictions[round_id] = {
-                "round_id": round_id,
-                "decision": decision_report["decision"],
-                "slots": pred_report["slots"],
-                "sub_models": pred_report.get("sub_models", {}),
-                "risk_level": jahfala_report["risk_level"],
-                "pattern_sig": jahfala_report.get("pattern_sig", ""),
-                "evaluated": False
-            }
-            if len(self.pending_predictions) > 150:
-                oldest = sorted(self.pending_predictions.keys())[0]
-                self.pending_predictions.pop(oldest, None)
-
-        last_win = self.history[-1] if self.history else None
-        self.live_state.update({
-            "connected": bool(token_ok and live_res["ok"]),
-            "token_status": "VALID" if token_ok else "EXPIRED_OR_BLOCKED",
-            "last_sync": now_str(),
-            "ping_ms": ping_ms,
-            "user_id": str(USER_ID),
-            "balance": balance,
-            "day_profit": day_profit,
-            "memory_count": len(self.history),
-            "current_round": {
-                "id": round_id,
-                "second": sec,
-                "is_draw": is_draw,
-                "last_winner": last_win["en"] if last_win else "Orange",
-                "last_winner_ar": last_win["ar"] if last_win else "برتقال",
-                "last_mult": last_win["mult"] if last_win else 5
-            },
-            "locked_round": round_id,
-            "decision": decision_report,
-            "prediction": {
-                "slots": pred_report["slots"] if decision_report["show_predictions"] else [],
-                "raw_slots": pred_report["slots"],
-                "all_probs": pred_report["all_probs"],
-                "confidence": pred_report["confidence"],
-                "divergence": pred_report["divergence"],
-                "disclaimer": pred_report.get("disclaimer", "")
-            },
-            "jahfala": jahfala_report,
-            "patterns": pattern_report,
-            "bots": self.get_bots_panel(),
-            "stats": self.bot7.stats,
-            "error_memory": self.bot7.error_memory[-20:],
-            "prediction_log": self.bot7.prediction_log[-30:],
-            "history": [
-                {
-                    "id": x["round_id"],
-                    "fruit": x["en"],
-                    "ar": x["ar"],
-                    "icon": x["icon"],
-                    "mult": x["mult"],
-                    "time": x["time"]
-                }
-                for x in self.history[-MAX_MEMORY_ROUNDS:]
-            ],
-            "settings": self.settings,
-            "logs": self.logs[-25:]
-        })
-        return self.live_state
-
-
-nexus = NexusOrchestrator()
-
-
-def build_headers():
-    domain = BASE_URL.split("/Webservers")[0]
-    h = {
-        "User-Agent": "Mozilla/5.0 (Linux; Android 16; 2412DPC0AG Build/BP2A.250605.031.A3; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/158.0.8127.92 Mobile Safari/537.36",
-        "Accept": "application/json, text/plain, */*",
-        "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8;",
-        "x-requested-with": "com.weieyu.yalla",
-        "sec-fetch-site": "same-origin",
-        "sec-fetch-mode": "cors",
-        "sec-fetch-dest": "empty",
-        "referer": f"{domain}/games/yallaFruitGame4/index.html?&userid={USER_ID}&token={TOKEN}",
-        "accept-language": "ar-IN,ar;q=0.9,en-US;q=0.8,en;q=0.7",
-        "pragma": "no-cache",
-        "cache-control": "no-cache",
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FAWAKIHAI NEXUS AI — منظومة الذكاء الاصطناعي المتعددة</title>
+  <style>
+    :root {
+      --bg: #080a12;
+      --card: #101524;
+      --card-alt: #161d31;
+      --border: #252f4d;
+      --purple: #8b5cf6;
+      --purple-soft: rgba(139, 92, 246, 0.16);
+      --green: #10b981;
+      --green-soft: rgba(16, 185, 129, 0.16);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.15);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.16);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
     }
-    if COOKIES:
-        h["Cookie"] = COOKIES
-    return h
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 12px; max-width: 740px; margin: 0 auto; line-height: 1.5; }
 
+    .topbar {
+      background: linear-gradient(135deg, #12182b 0%, #1b1433 100%);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 13px 15px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .brand h1 { font-size: 16px; font-weight: 900; color: #fff; }
+    .brand span { color: var(--purple); }
+    .brand p { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .top-actions { display: flex; align-items: center; gap: 7px; }
+    .sound-btn {
+      background: var(--purple-soft);
+      border: 1px solid rgba(139, 92, 246, 0.45);
+      color: #ddd6fe;
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .sound-btn.active { background: var(--green-soft); border-color: var(--green); color: #6ee7b7; }
+    .conn-pill {
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      background: var(--green-soft);
+      color: var(--green);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      white-space: nowrap;
+    }
+    .conn-pill.offline { background: var(--red-soft); color: var(--red); border-color: rgba(239, 68, 68, 0.35); }
 
-def call_game_api(endpoint, params):
-    url = f"{BASE_URL}/{endpoint}"
-    kwargs = {"headers": build_headers(), "params": params, "timeout": 6}
-    if USING_CURL_CFFI:
-        kwargs["impersonate"] = "chrome124"
-    t0 = time.time()
-    resp = req_lib.get(url, **kwargs)
-    ping_ms = int((time.time() - t0) * 1000)
-    return resp.json(), ping_ms
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .sec-title {
+      font-size: 12.5px;
+      font-weight: 800;
+      color: #cbd5e1;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
 
+    /* القرار المركزي BOT 08 */
+    .decision-box {
+      border-radius: 14px;
+      padding: 15px;
+      border: 1px solid var(--border);
+      transition: all 0.2s ease;
+    }
+    .decision-box.GREEN {
+      background: var(--green-soft);
+      border-color: var(--green);
+      box-shadow: 0 0 22px rgba(16, 185, 129, 0.22);
+    }
+    .decision-box.AMBER { background: var(--amber-soft); border-color: rgba(245, 158, 11, 0.55); }
+    .decision-box.RED { background: var(--red-soft); border-color: rgba(239, 68, 68, 0.55); }
+    .decision-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .decision-badge { font-size: 16.5px; font-weight: 900; }
+    .decision-box.GREEN .decision-badge { color: #34d399; }
+    .decision-box.AMBER .decision-badge { color: #fbbf24; }
+    .decision-box.RED .decision-badge { color: #f87171; }
+    .round-tag {
+      background: rgba(8, 10, 18, 0.75);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #e2e8f0;
+      direction: ltr;
+    }
+    .decision-summary { font-size: 12.5px; margin-top: 8px; color: #e2e8f0; }
 
-def live_polling_loop(max_seconds=0):
-    last_checked_ident = 0
-    last_printed_round = 0
-    start_ts = time.time()
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+    .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 11px 8px; text-align: center; }
+    .kpi .lbl { font-size: 10.5px; color: var(--muted); }
+    .kpi .val { font-size: 18px; font-weight: 900; margin-top: 3px; color: #fff; direction: ltr; }
+    .kpi .sub { font-size: 10px; color: var(--muted); margin-top: 2px; }
 
-    while True:
-        if max_seconds > 0 and (time.time() - start_ts) >= max_seconds:
-            nexus.log("CLOUD", "اكتملت دورة التشغيل السحابي.")
-            break
+    /* الخانات الأربع */
+    .slots-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    @media (min-width: 540px) { .slots-grid { grid-template-columns: repeat(4, 1fr); } }
+    .slot-card {
+      background: var(--card-alt);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 10px;
+      text-align: center;
+      position: relative;
+    }
+    .slot-card.safe-highlight { border-color: var(--green); box-shadow: 0 0 14px rgba(16, 185, 129, 0.16); }
+    .slot-rank {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: var(--purple-soft);
+      color: #c4b5fd;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+    .slot-ico { font-size: 32px; margin: 10px 0 4px; }
+    .slot-name { font-size: 14px; font-weight: 800; color: #fff; }
+    .slot-prob { font-size: 17px; font-weight: 900; color: var(--green); margin-top: 3px; }
+    .slot-conf { font-size: 10.5px; color: #c4b5fd; margin-top: 2px; }
+    .slot-reason { font-size: 10.5px; color: var(--muted); margin-top: 6px; line-height: 1.4; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 6px; }
+    .blocked-slots {
+      background: rgba(239, 68, 68, 0.09);
+      border: 1px dashed rgba(239, 68, 68, 0.5);
+      border-radius: 12px;
+      padding: 18px 12px;
+      text-align: center;
+      color: #fca5a5;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .disclaimer { font-size: 10.5px; color: var(--muted); margin-top: 9px; text-align: center; }
 
-        try:
-            res, ping_ms = call_game_api("GameUserPersonal", {"userid": USER_ID, "token": TOKEN})
-            code = str(res.get("code", ""))
-            data = res.get("data")
+    .risk-bar-wrap { width: 100%; height: 9px; background: #080a12; border-radius: 999px; overflow: hidden; margin: 8px 0; }
+    .risk-bar { height: 100%; width: 0%; transition: width 0.25s ease; background: var(--green); }
+    .triggers-list { list-style: none; font-size: 11.5px; color: #cbd5e1; margin-top: 6px; }
+    .triggers-list li { padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
 
-            if code != "1000" or not isinstance(data, dict):
-                msg = res.get("message") or f"رمز السيرفر: {code}"
-                nexus.log("AUTH", f"رفض السيرفر الطلب ({msg}) — يرجى تحديث التوكن/الكوكيز.")
-                state_out = nexus.run_cycle(0, 0, 0, False, [], token_ok=False, ping_ms=ping_ms)
-                fb_pusher.push(state_out)
-                time.sleep(5)
-                continue
+    .strip-scroll { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 6px; }
+    .round-chip {
+      min-width: 64px;
+      background: var(--card-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 4px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+    .round-chip.latest { border-color: var(--purple); background: #1e1b38; }
+    .round-chip .r-id { font-size: 10px; color: #a78bfa; font-weight: 800; direction: ltr; }
+    .round-chip .r-ic { font-size: 20px; margin: 2px 0; }
+    .round-chip .r-mu { font-size: 10.5px; color: var(--green); font-weight: 700; }
 
-            current_no = int(data.get("currentNo", 0))
-            bureau_ident = int(data.get("bureauNoIdent", current_no))
-            sec = int(data.get("startSecondNum", 0))
-            is_draw = bool(data.get("isopenDraw", False))
-            balance = data.get("balance", 0)
-            day_profit = data.get("dayWinSum", 0)
-            raw_items = data.get("FruitItem") or []
+    .bots-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+    @media (min-width: 560px) { .bots-grid { grid-template-columns: 1fr 1fr; } }
+    .bot-card {
+      background: var(--card-alt);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 11px;
+    }
+    .bot-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 5px; }
+    .bot-title { font-size: 11.5px; font-weight: 800; color: #fff; }
+    .bot-st { font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--green-soft); color: var(--green); }
+    .bot-st.warn { background: var(--amber-soft); color: var(--amber); }
+    .bot-st.danger { background: var(--red-soft); color: var(--red); }
+    .bot-desc { font-size: 11px; color: var(--muted); }
+    .bot-imp { font-size: 10.5px; color: #c4b5fd; margin-top: 3px; }
 
-            prev_round = nexus.live_state["current_round"]["id"]
-            # فحص نتيجة الجولة السابقة فوراً عند السحب أو تغير رقم الجولة
-            target_check = current_no if is_draw else prev_round
-            if target_check > 0 and last_checked_ident != target_check and (is_draw or current_no != prev_round):
-                try:
-                    bet_res, _ = call_game_api("GameUserBetResult", {
-                        "bureauno": target_check,
-                        "bureaunoident": bureau_ident,
-                        "userid": USER_ID,
-                        "token": TOKEN
-                    })
-                    win_fid = int((bet_res.get("data") or {}).get("betFruitId", 0))
-                    if win_fid in FRUITS_CATALOG:
-                        last_checked_ident = target_check
-                        nexus.ingest_finished_round(target_check, win_fid)
-                except Exception:
-                    pass
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    th, td { padding: 7px 5px; border-bottom: 1px solid var(--border); text-align: center; }
+    th { color: var(--muted); font-weight: 700; }
 
-            state_out = nexus.run_cycle(
-                current_no, bureau_ident, sec, is_draw, raw_items,
-                token_ok=True, ping_ms=ping_ms, balance=balance, day_profit=day_profit
-            )
-            # إرسال فوري غير متزامن إلى Firebase دون تعطيل الحلقة
-            fb_pusher.push(state_out)
+    .logs-box {
+      background: #06080f;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px;
+      font-family: monospace;
+      font-size: 10.5px;
+      color: #94a3b8;
+      max-height: 150px;
+      overflow-y: auto;
+      direction: ltr;
+      text-align: left;
+    }
+  </style>
+</head>
+<body>
 
-            if current_no > 0 and current_no != last_printed_round and not is_draw:
-                last_printed_round = current_no
-                dec = state_out["decision"]
-                jhf = state_out["jahfala"]
-                picks = " | ".join(
-                    f"{s['icon']}{s['ar']}({s['prob']}%)" for s in state_out["prediction"]["raw_slots"]
-                )
-                print(f"\n================ [ جولة #{current_no} ({sec}ث) ] ================", flush=True)
-                print(f"القرار المركزي (BOT 08): {dec['badge_ar']}", flush=True)
-                print(f"مؤشر الجحفلة (BOT 04): {jhf['jahfala_score']}% — {jhf['risk_label']}", flush=True)
-                print(f"الخانات الأربع (BOT 06): {picks}", flush=True)
-                print(f"الذاكرة: {len(nexus.history)}/100 | دقة PLAY: {nexus.bot7.stats['play_accuracy']}%", flush=True)
-                print("======================================================\n", flush=True)
+  <!-- 1. الشريط العلوي -->
+  <div class="topbar">
+    <div class="brand">
+      <h1>FAWAKIHAI <span>NEXUS AI</span></h1>
+      <p id="syncMeta">البث الفوري المباشر — جاري الاتصال...</p>
+    </div>
+    <div class="top-actions">
+      <button id="soundToggleBtn" class="sound-btn" onclick="toggleSound()">🔇 تفعيل تنبيه PLAY</button>
+      <div id="connBadge" class="conn-pill">جاري الربط</div>
+    </div>
+  </div>
 
-        except Exception as e:
-            nexus.log("NET", f"انقطاع مؤقت: {str(e)[:45]} — إعادة المحاولة...")
-            time.sleep(2)
+  <!-- 2. القرار المركزي BOT 08 -->
+  <div class="card">
+    <div id="decisionBox" class="decision-box RED">
+      <div class="decision-header">
+        <div id="decisionBadge" class="decision-badge">⛔ بانتظار البيانات (NO PLAY)</div>
+        <div id="roundTag" class="round-tag">جولة #-- | --ث</div>
+      </div>
+      <div id="decisionSummary" class="decision-summary">جاري استقبال البيانات الفورية من محرك البوتات الثمانية...</div>
+    </div>
+  </div>
 
-        time.sleep(POLL_INTERVAL)
+  <!-- 3. مؤشرات الأداء السريعة -->
+  <div class="kpi-grid">
+    <div class="kpi">
+      <div class="lbl">ذاكرة الجولات</div>
+      <div class="val" id="kpiMem">0 / 100</div>
+      <div class="sub" id="kpiLastWin">آخر فائز: --</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">مؤشر الجحفلة</div>
+      <div class="val" id="kpiRisk">--%</div>
+      <div class="sub" id="kpiRiskLbl">BOT 04</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">دقة قرارات PLAY</div>
+      <div class="val" id="kpiPlayAcc">0%</div>
+      <div class="sub" id="kpiPlaySub">0 من 0 جولة</div>
+    </div>
+  </div>
 
+  <!-- 4. التوقعات الأربع (4 خانات فقط) -->
+  <div class="card">
+    <div class="sec-title">
+      <span>🎯 ترشيحات BOT 06 (أقوى 4 خانات للجولة الحالية)</span>
+      <span id="predConfTag" style="color:#a78bfa;font-size:11px;">الثقة: --%</span>
+    </div>
+    <div id="slotsContainer"></div>
+    <div class="disclaimer">احتمالات إحصائية ديناميكية تتغير مع كل جولة وليست ضماناً للربح.</div>
+  </div>
 
-class NexusHTTPHandler(BaseHTTPRequestHandler):
-    def _json(self, obj, code=200):
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "*")
-        self.end_headers()
-        try:
-            self.wfile.write(json.dumps(obj, ensure_ascii=False).encode("utf-8"))
-        except (BrokenPipeError, ConnectionResetError):
-            pass
+  <!-- 5. رادار الجحفلة -->
+  <div class="card">
+    <div class="sec-title"><span>🛡️ رادار الجحفلة والحماية (BOT 04)</span></div>
+    <div style="font-size:12px;font-weight:700;" id="jahfalaLabel">بانتظار القراءة...</div>
+    <div class="risk-bar-wrap"><div id="riskBar" class="risk-bar"></div></div>
+    <ul class="triggers-list" id="triggersList"></ul>
+  </div>
 
-    def do_OPTIONS(self):
-        self._json({"ok": True})
+  <!-- 6. شريط آخر 100 جولة (يتحدث فورياً) -->
+  <div class="card">
+    <div class="sec-title">
+      <span>📊 سجل الفواكه الفوري (آخر 100 جولة)</span>
+      <span id="tokenStatusTag" style="font-size:11px;color:var(--green);">التوكن: نشط</span>
+    </div>
+    <div class="strip-scroll" id="historyStrip"></div>
+  </div>
 
-    def do_GET(self):
-        self._json(nexus.live_state)
+  <!-- 7. لوحة البوتات الثمانية -->
+  <div class="card">
+    <div class="sec-title"><span>🤖 مراقبة منظومة البوتات الثمانية</span></div>
+    <div class="bots-grid" id="botsGrid"></div>
+  </div>
 
-    def do_POST(self):
-        global TOKEN, USER_ID, COOKIES, BASE_URL
-        length = int(self.headers.get("Content-Length", 0))
-        raw = self.rfile.read(length).decode("utf-8", errors="ignore")
-        try:
-            body = json.loads(raw) if raw else {}
-        except Exception:
-            body = {}
+  <!-- 8. قياس الدقة والاختبار خارج العينة -->
+  <div class="card">
+    <div class="sec-title"><span>📈 قياس الدقة والتعلم الذاتي (BOT 07)</span></div>
+    <table>
+      <thead>
+        <tr><th>المقياس</th><th>النتيجة</th><th>المقارنة</th></tr>
+      </thead>
+      <tbody id="statsTableBody"></tbody>
+    </table>
+  </div>
 
-        if self.path == "/api/set_token":
-            raw_input = str(body.get("token", "")).strip()
-            m_url = re.search(r'(https://[^/\s]+/Webservers/Game)', raw_input)
-            if m_url:
-                BASE_URL = m_url.group(1)
-            m_uid = re.search(r'userid[=:]\s*"?(\d+)"?', raw_input, re.IGNORECASE)
-            if m_uid:
-                USER_ID = int(m_uid.group(1))
-            m_tok = re.search(r'token[=:]\s*"?([A-Fa-f0-9]{20,64})"?', raw_input, re.IGNORECASE)
-            if m_tok:
-                TOKEN = m_tok.group(1)
-            elif len(raw_input) >= 20 and " " not in raw_input:
-                TOKEN = raw_input
-            found_cookies = re.findall(r'cookie:\s*([^\r\n]+)', raw_input, re.IGNORECASE)
-            if found_cookies:
-                COOKIES = "; ".join(c.strip() for c in found_cookies)
-            elif "__cf_bm=" in raw_input:
-                COOKIES = raw_input
-            nexus.log("AUTH", f"تم تحديث التوكن للحساب {USER_ID}")
-            self._json({"ok": True, "message": "تم تحديث التوكن والكوكيز بنجاح"})
+  <!-- 9. سجل التوقعات والنتائج -->
+  <div class="card">
+    <div class="sec-title"><span>🧾 سجل التوقعات والنتائج الحقيقية</span></div>
+    <table>
+      <thead>
+        <tr><th>الجولة</th><th>القرار</th><th>الـ 4 خانات</th><th>النتيجة</th><th>الحالة</th></tr>
+      </thead>
+      <tbody id="predLogBody"></tbody>
+    </table>
+  </div>
 
-        elif self.path == "/api/manual_round":
-            rid = int(body.get("round_id", 0))
-            info = nexus.bot1.resolve_fruit(body.get("fruit_id"), body.get("fruit"))
-            if rid > 0 and info:
-                nexus.ingest_finished_round(rid, info["id"])
-                fb_pusher.push(nexus.live_state)
-                self._json({"ok": True, "message": f"تم تسجيل الجولة #{rid} ({info['ar']})"})
-            else:
-                self._json({"ok": False, "error": "بيانات غير صحيحة"}, 400)
+  <!-- 10. سجل النظام -->
+  <div class="card">
+    <div class="sec-title"><span>🖥️ سجل النظام الفوري</span></div>
+    <div class="logs-box" id="logsBox">Connecting to FAWAKIHAI NEXUS AI...</div>
+  </div>
 
-        elif self.path == "/api/reset_autostop":
-            nexus.bot4.reset_auto_stop()
-            nexus.log("SAFE", "تم فك الإيقاف التلقائي يدوياً.")
-            self._json({"ok": True, "message": "تم إعادة تفعيل الإشارات"})
+  <script>
+    const FIREBASE_URL = "https://fawakih-nexus-ai-default-rtdb.firebaseio.com/nexus_live.json";
+    let soundEnabled = false;
+    let lastAlertedRound = 0;
+    let currentState = null;
 
-        elif self.path == "/api/settings":
-            for key in ("min_rounds", "max_risk_for_play", "min_conf_for_play"):
-                if key in body:
-                    nexus.settings[key] = int(body[key])
-            nexus.save_disk()
-            self._json({"ok": True, "settings": nexus.settings})
+    function toArray(v) {
+      if (!v) return [];
+      if (Array.isArray(v)) return v;
+      if (typeof v === "object") return Object.values(v);
+      return [];
+    }
 
-        else:
-            self._json({"ok": False, "error": "Unknown endpoint"}, 404)
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      const btn = document.getElementById("soundToggleBtn");
+      if (soundEnabled) {
+        btn.classList.add("active");
+        btn.textContent = "🔔 تنبيه PLAY مفعّل";
+        playChime();
+      } else {
+        btn.classList.remove("active");
+        btn.textContent = "🔇 تفعيل تنبيه PLAY";
+      }
+    }
 
-    def log_message(self, format, *args):
-        return
+    function playChime() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(660, ctx.currentTime);
+        osc.frequency.setValueAtTime(880, ctx.currentTime + 0.12);
+        gain.gain.setValueAtTime(0.18, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.36);
+      } catch (e) {}
+    }
 
+    // تطبيق التحديثات الجزئية أو الكاملة القادمة من Firebase SSE فوراً
+    function applyPatch(path, data) {
+      if (!path || path === "/") {
+        currentState = data;
+      } else if (currentState && typeof currentState === "object") {
+        const parts = path.split("/").filter(Boolean);
+        let obj = currentState;
+        for (let i = 0; i < parts.length - 1; i++) {
+          if (!obj[parts[i]] || typeof obj[parts[i]] !== "object") obj[parts[i]] = {};
+          obj = obj[parts[i]];
+        }
+        obj[parts[parts.length - 1]] = data;
+      }
+      if (currentState && currentState.system_name) {
+        renderUI(currentState, "بث لحظي SSE");
+      }
+    }
 
-def run_self_verification_suite():
-    print("\n========================================================")
-    print("🧪 بدء الاختبار الشامل لمنظومة FAWAKIHAI NEXUS AI v2")
-    print("========================================================\n")
-    test_nexus = NexusOrchestrator()
-    rng = random.Random(42)
-    weighted_pool = [1]*22 + [2]*22 + [3]*20 + [4]*20 + [5]*9 + [6]*4 + [7]*2 + [8]*1
+    // اتصال Server-Sent Events فوري (<150ms) بدلاً من الانتظار المتكرر
+    function startFirebaseStream() {
+      try {
+        const es = new EventSource(FIREBASE_URL);
+        es.addEventListener("put", (e) => {
+          const msg = JSON.parse(e.data);
+          applyPatch(msg.path, msg.data);
+        });
+        es.addEventListener("patch", (e) => {
+          const msg = JSON.parse(e.data);
+          if (msg.data && typeof msg.data === "object") {
+            for (const [k, v] of Object.entries(msg.data)) {
+              const fullPath = (msg.path === "/" ? "" : msg.path) + "/" + k;
+              applyPatch(fullPath, v);
+            }
+          }
+        });
+      } catch (e) {}
+    }
 
-    strip_buffer = []
-    play_count = 0
-    for r in range(1, 61):
-        win_id = rng.choice(weighted_pool)
-        strip_buffer.append({"bureauNo": r, "fruitId": win_id})
-        st = test_nexus.run_cycle(r + 1, r + 1, 24, False, strip_buffer[-10:], token_ok=True)
-        assert len(st["prediction"]["raw_slots"]) == 4, "يجب إخراج 4 خانات دائماً!"
-        if st["decision"]["decision"] == "PLAY":
-            play_count += 1
+    // فحص احتياطي سريع كل 1.2 ثانية لضمان عدم انقطاع السجل أبداً
+    async function fallbackPoll() {
+      try {
+        const res = await fetch(FIREBASE_URL + "?t=" + Date.now(), { cache: "no-store" });
+        const d = await res.json();
+        if (d && d.system_name) {
+          currentState = d;
+          renderUI(d, "مزامنة مباشرة");
+        }
+      } catch (e) {}
+    }
 
-    print(f"✅ [اختبار التوازن]: من أصل 60 جولة تم رصد {play_count} جولة منخفضة المخاطر (PLAY) مع 4 خانات.")
-    for r in range(61, 65):
-        strip_buffer.append({"bureauNo": r, "fruitId": 1})
-    trap_state = test_nexus.run_cycle(65, 65, 24, False, strip_buffer[-10:], token_ok=True)
-    assert trap_state["decision"]["decision"] == "NO PLAY", "فشل حجب جحفلة التكرار!"
-    print(f"✅ [اختبار الجحفلة]: تم حجب اللعب فوراً عند التكرار -> {trap_state['decision']['badge_ar']}\n")
+    function renderUI(d, modeLabel) {
+      const badge = document.getElementById("connBadge");
+      const tokenOk = d.token_status === "VALID";
+      if (d.connected && tokenOk) {
+        badge.className = "conn-pill";
+        badge.textContent = "متصل (" + (d.ping_ms || 0) + "ms)";
+      } else {
+        badge.className = "conn-pill offline";
+        badge.textContent = tokenOk ? "توقف مؤقت" : "جدد التوكن";
+      }
 
+      document.getElementById("syncMeta").textContent =
+        modeLabel + " | آخر تحديث: " + (d.last_sync || "--");
 
-if __name__ == "__main__":
-    if "--test" in sys.argv:
-        run_self_verification_suite()
-        sys.exit(0)
+      const tTag = document.getElementById("tokenStatusTag");
+      tTag.textContent = tokenOk ? "التوكن: نشط" : "التوكن: منتهي/مرفوض";
+      tTag.style.color = tokenOk ? "var(--green)" : "var(--red)";
 
-    nexus.load_state()
+      // القرار المركزي BOT 08 + التنبيه الصوتي عند PLAY
+      const dec = d.decision || {};
+      const cur = d.current_round || {};
+      const dBox = document.getElementById("decisionBox");
+      dBox.className = "decision-box " + (dec.color || "RED");
+      document.getElementById("decisionBadge").textContent = dec.badge_ar || "⛔ لا تلعب (NO PLAY)";
+      document.getElementById("decisionSummary").textContent = dec.summary || "";
+      document.getElementById("roundTag").textContent =
+        "جولة #" + (cur.id || "--") + " | " + (cur.is_draw ? "سحب الآن" : (cur.second ?? "--") + "ث");
 
-    if "--cloud" in sys.argv:
-        print("☁️ تشغيل الوضع السحابي...")
-        live_polling_loop(max_seconds=3000)
-        sys.exit(0)
+      if (dec.decision === "PLAY" && cur.id && cur.id !== lastAlertedRound) {
+        lastAlertedRound = cur.id;
+        if (soundEnabled) playChime();
+      }
 
-    print("==========================================")
-    print("🚀 تشغيل FAWAKIHAI NEXUS AI v2 (0.85s Fast Sync)")
-    print(f"🔥 Firebase: {FIREBASE_URL}")
-    print("==========================================")
-    t = threading.Thread(target=live_polling_loop, daemon=True)
-    t.start()
-    server = ThreadingHTTPServer(("0.0.0.0", LOCAL_PORT), NexusHTTPHandler)
-    server.serve_forever()
-EOF
-python fawakih_auto.py --test
+      // مؤشرات KPI
+      const hist = toArray(d.history);
+      document.getElementById("kpiMem").textContent = (d.memory_count || hist.length) + " / 100";
+      document.getElementById("kpiLastWin").textContent =
+        "آخر فائز: " + (cur.last_winner_ar || "--") + " (" + (cur.last_mult || 5) + "x)";
+
+      const jhf = d.jahfala || {};
+      const rScore = Number(jhf.jahfala_score || 0);
+      document.getElementById("kpiRisk").textContent = rScore + "%";
+      document.getElementById("kpiRisk").style.color =
+        rScore >= 52 ? "var(--red)" : rScore >= 35 ? "var(--amber)" : "var(--green)";
+      document.getElementById("kpiRiskLbl").textContent = jhf.risk_level || "BOT 04";
+
+      const st = d.stats || {};
+      document.getElementById("kpiPlayAcc").textContent = (st.play_accuracy || 0) + "%";
+      document.getElementById("kpiPlaySub").textContent =
+        (st.play_hits || 0) + " من " + (st.play_total || 0) + " جولة PLAY";
+
+      // الخانات الأربع
+      const pred = d.prediction || {};
+      const slots = toArray(pred.slots);
+      document.getElementById("predConfTag").textContent = "الثقة: " + (pred.confidence || 0) + "%";
+      const slotsWrap = document.getElementById("slotsContainer");
+
+      if (dec.show_predictions && slots.length === 4) {
+        const isPlay = dec.decision === "PLAY";
+        slotsWrap.innerHTML = `<div class="slots-grid">${slots.map(s => `
+          <div class="slot-card ${isPlay ? "safe-highlight" : ""}">
+            <div class="slot-rank">#${s.rank}</div>
+            <div class="slot-ico">${s.icon}</div>
+            <div class="slot-name">${s.ar} (${s.mult}x)</div>
+            <div class="slot-prob">${s.prob}%</div>
+            <div class="slot-conf">ثقة: ${s.confidence}%</div>
+            <div class="slot-reason">${s.reason}</div>
+          </div>
+        `).join("")}</div>`;
+      } else {
+        slotsWrap.innerHTML = `<div class="blocked-slots">
+          🚫 تم حجب الخانات الأربع تلقائياً لحمايتك لأن القرار الحالي هو <strong>NO PLAY</strong>.
+        </div>`;
+      }
+
+      // رادار الجحفلة
+      document.getElementById("jahfalaLabel").textContent =
+        (jhf.risk_label || "") + " (" + rScore + "%)";
+      const rBar = document.getElementById("riskBar");
+      rBar.style.width = Math.min(100, rScore) + "%";
+      rBar.style.background = rScore >= 52 ? "var(--red)" : rScore >= 35 ? "var(--amber)" : "var(--green)";
+
+      const triggers = toArray(jhf.triggers);
+      document.getElementById("triggersList").innerHTML = triggers.length
+        ? triggers.map(t => `<li>⚠️ ${t}</li>`).join("")
+        : "<li>✅ الطاولة متوازنة ولا توجد مؤشرات جحفلة شاذة في هذه الجولة.</li>";
+
+      // شريط الجولات الفوري
+      const newestFirst = hist.slice().reverse().slice(0, 45);
+      document.getElementById("historyStrip").innerHTML = newestFirst.map((item, idx) => `
+        <div class="round-chip ${idx === 0 ? "latest" : ""}">
+          <div class="r-id">#${item.id}</div>
+          <div class="r-ic">${item.icon || "🍊"}</div>
+          <div class="r-mu">${item.mult || 5}x</div>
+        </div>
+      `).join("");
+
+      // البوتات الثمانية
+      const bots = toArray(d.bots);
+      document.getElementById("botsGrid").innerHTML = bots.map(b => {
+        const cls = b.status === "يكتشف خطراً" || b.status === "فشل الاتصال" ? "danger"
+                  : b.status === "يحلل" || b.status === "ينتظر البيانات" ? "warn" : "";
+        return `
+          <div class="bot-card">
+            <div class="bot-top">
+              <div class="bot-title">${b.name}</div>
+              <div class="bot-st ${cls}">${b.status}</div>
+            </div>
+            <div class="bot-desc">${b.reason}</div>
+            <div class="bot-imp">الأثر: ${b.impact}</div>
+          </div>
+        `;
+      }).join("");
+
+      // إحصائيات الدقة
+      document.getElementById("statsTableBody").innerHTML = `
+        <tr><td>الاختبار خارج العينة (Walk-Forward)</td><td><strong>${st.walk_forward_rate || 0}%</strong></td><td>العشوائي: 50% | الثابت: ${st.static_5x_baseline_rate || 0}%</td></tr>
+        <tr><td>نتائج جولات PLAY الآمنة</td><td><strong>${st.play_accuracy || 0}%</strong></td><td>${st.play_hits || 0} فوز من ${st.play_total || 0}</td></tr>
+        <tr><td>جحفلات تم تفاديها بـ NO PLAY</td><td><strong>${st.no_play_avoided_traps || 0}</strong></td><td>من أصل ${st.no_play_total || 0} إيقاف</td></tr>
+        <tr><td>الإنذارات الخاطئة</td><td><strong>${st.false_alarms || 0}</strong></td><td>إجمالي المقيم: ${st.total_evaluated || 0}</td></tr>
+      `;
+
+      // سجل التوقعات والنتائج
+      const pLog = toArray(d.prediction_log).slice().reverse().slice(0, 15);
+      document.getElementById("predLogBody").innerHTML = pLog.length
+        ? pLog.map(row => `
+            <tr>
+              <td style="direction:ltr;">#${row.round_id}</td>
+              <td>${row.decision}</td>
+              <td>${toArray(row.predicted_4).join(" ")}</td>
+              <td>${row.actual}</td>
+              <td>${row.hit ? "✅" : "❌"}</td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="5" style="color:var(--muted);">بانتظار إغلاق أول جولة مقيّمة</td></tr>`;
+
+      const logs = toArray(d.logs);
+      if (logs.length) {
+        const box = document.getElementById("logsBox");
+        box.innerHTML = logs.join("<br>");
+        box.scrollTop = box.scrollHeight;
+      }
+    }
+
+    startFirebaseStream();
+    fallbackPoll();
+    setInterval(fallbackPoll, 1200);
+  </script>
+</body>
+</html>
