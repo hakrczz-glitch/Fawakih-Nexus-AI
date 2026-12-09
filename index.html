@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FAWAKIHAI NEXUS AI — منظومة الذكاء الاصطناعي المتعددة</title>
+  <style>
+    :root {
+      --bg: #090b14;
+      --card: #111625;
+      --card-alt: #171e33;
+      --border: #262f4d;
+      --purple: #8b5cf6;
+      --purple-soft: rgba(139, 92, 246, 0.16);
+      --green: #10b981;
+      --green-soft: rgba(16, 185, 129, 0.15);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.15);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.16);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 12px; max-width: 740px; margin: 0 auto; line-height: 1.5; }
+
+    .topbar {
+      background: linear-gradient(135deg, #13192c 0%, #1a1530 100%);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .brand h1 { font-size: 16px; font-weight: 900; letter-spacing: 0.4px; color: #fff; }
+    .brand span { color: var(--purple); }
+    .brand p { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .conn-pill {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      background: var(--green-soft);
+      color: var(--green);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      white-space: nowrap;
+    }
+    .conn-pill.offline { background: var(--red-soft); color: var(--red); border-color: rgba(239, 68, 68, 0.35); }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .sec-title {
+      font-size: 12.5px;
+      font-weight: 800;
+      color: #cbd5e1;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* القرار المركزي BOT 08 */
+    .decision-box {
+      border-radius: 14px;
+      padding: 15px;
+      border: 1px solid var(--border);
+      transition: all 0.25s ease;
+    }
+    .decision-box.GREEN { background: var(--green-soft); border-color: rgba(16, 185, 129, 0.5); }
+    .decision-box.AMBER { background: var(--amber-soft); border-color: rgba(245, 158, 11, 0.5); }
+    .decision-box.RED { background: var(--red-soft); border-color: rgba(239, 68, 68, 0.55); }
+    .decision-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .decision-badge { font-size: 17px; font-weight: 900; }
+    .decision-box.GREEN .decision-badge { color: #34d399; }
+    .decision-box.AMBER .decision-badge { color: #fbbf24; }
+    .decision-box.RED .decision-badge { color: #f87171; }
+    .round-tag {
+      background: rgba(9, 11, 20, 0.65);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #e2e8f0;
+      direction: ltr;
+    }
+    .decision-summary { font-size: 12.5px; margin-top: 8px; color: #e2e8f0; }
+
+    /* مؤشرات سريعة */
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+    .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 11px 8px; text-align: center; }
+    .kpi .lbl { font-size: 10.5px; color: var(--muted); }
+    .kpi .val { font-size: 19px; font-weight: 900; margin-top: 3px; color: #fff; direction: ltr; }
+    .kpi .sub { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+    /* الخانات الأربع */
+    .slots-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    @media (min-width: 540px) { .slots-grid { grid-template-columns: repeat(4, 1fr); } }
+    .slot-card {
+      background: var(--card-alt);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 10px;
+      text-align: center;
+      position: relative;
+    }
+    .slot-card.rank-1 { border-color: var(--green); box-shadow: 0 0 14px rgba(16, 185, 129, 0.16); }
+    .slot-rank {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: var(--purple-soft);
+      color: #c4b5fd;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+    .slot-ico { font-size: 32px; margin: 10px 0 4px; }
+    .slot-name { font-size: 14px; font-weight: 800; color: #fff; }
+    .slot-prob { font-size: 17px; font-weight: 900; color: var(--green); margin-top: 3px; }
+    .slot-conf { font-size: 10.5px; color: #c4b5fd; margin-top: 2px; }
+    .slot-reason { font-size: 10.5px; color: var(--muted); margin-top: 6px; line-height: 1.4; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 6px; }
+    .blocked-slots {
+      background: rgba(239, 68, 68, 0.08);
+      border: 1px dashed rgba(239, 68, 68, 0.45);
+      border-radius: 12px;
+      padding: 18px 12px;
+      text-align: center;
+      color: #fca5a5;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .disclaimer { font-size: 10.5px; color: var(--muted); margin-top: 9px; text-align: center; }
+
+    /* رادار الجحفلة */
+    .risk-bar-wrap { width: 100%; height: 9px; background: #090b14; border-radius: 999px; overflow: hidden; margin: 8px 0; }
+    .risk-bar { height: 100%; width: 0%; transition: width 0.3s ease; background: var(--green); }
+    .triggers-list { list-style: none; font-size: 11.5px; color: #cbd5e1; margin-top: 6px; }
+    .triggers-list li { padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+
+    /* شريط آخر 100 جولة */
+    .strip-scroll { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 6px; }
+    .round-chip {
+      min-width: 64px;
+      background: var(--card-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 4px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+    .round-chip .r-id { font-size: 10px; color: #a78bfa; font-weight: 800; direction: ltr; }
+    .round-chip .r-ic { font-size: 20px; margin: 2px 0; }
+    .round-chip .r-mu { font-size: 10.5px; color: var(--green); font-weight: 700; }
+
+    /* لوحة البوتات الثمانية */
+    .bots-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+    @media (min-width: 560px) { .bots-grid { grid-template-columns: 1fr 1fr; } }
+    .bot-card {
+      background: var(--card-alt);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 11px;
+    }
+    .bot-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 5px; }
+    .bot-title { font-size: 11.5px; font-weight: 800; color: #fff; }
+    .bot-st { font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--green-soft); color: var(--green); }
+    .bot-st.warn { background: var(--amber-soft); color: var(--amber); }
+    .bot-st.danger { background: var(--red-soft); color: var(--red); }
+    .bot-desc { font-size: 11px; color: var(--muted); }
+    .bot-imp { font-size: 10.5px; color: #c4b5fd; margin-top: 3px; }
+
+    /* الجداول والنماذج */
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    th, td { padding: 7px 5px; border-bottom: 1px solid var(--border); text-align: center; }
+    th { color: var(--muted); font-weight: 700; }
+    .row-form { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 8px; }
+    input, select {
+      background: #090b14;
+      border: 1px solid var(--border);
+      color: #fff;
+      border-radius: 9px;
+      padding: 8px 10px;
+      font-size: 12px;
+      flex: 1;
+      min-width: 110px;
+    }
+    button {
+      background: var(--purple);
+      color: #fff;
+      border: none;
+      border-radius: 9px;
+      padding: 8px 14px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    button.btn-green { background: var(--green); color: #052e16; }
+    button.btn-red { background: var(--red); color: #fff; }
+
+    .logs-box {
+      background: #06080f;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px;
+      font-family: monospace;
+      font-size: 10.5px;
+      color: #94a3b8;
+      max-height: 140px;
+      overflow-y: auto;
+      direction: ltr;
+      text-align: left;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 1. الشريط العلوي وحالة الاتصال -->
+  <div class="topbar">
+    <div class="brand">
+      <h1>FAWAKIHAI <span>NEXUS AI</span></h1>
+      <p id="syncMeta">منظومة البوتات الثمانية — جاري الاتصال...</p>
+    </div>
+    <div id="connBadge" class="conn-pill">جاري الاتصال</div>
+  </div>
+
+  <!-- 2. القرار المركزي BOT 08 -->
+  <div class="card">
+    <div id="decisionBox" class="decision-box RED">
+      <div class="decision-header">
+        <div id="decisionBadge" class="decision-badge">⛔ بانتظار البيانات (NO PLAY)</div>
+        <div id="roundTag" class="round-tag">جولة #-- | --ث</div>
+      </div>
+      <div id="decisionSummary" class="decision-summary">جاري فحص الشريط وتجميع الجولات قبل إصدار أي قرار لعب...</div>
+    </div>
+  </div>
+
+  <!-- 3. مؤشرات الأداء السريعة -->
+  <div class="kpi-grid">
+    <div class="kpi">
+      <div class="lbl">ذاكرة الجولات</div>
+      <div class="val" id="kpiMem">0 / 100</div>
+      <div class="sub" id="kpiLastWin">آخر فائز: --</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">مؤشر الجحفلة</div>
+      <div class="val" id="kpiRisk">--%</div>
+      <div class="sub" id="kpiRiskLbl">BOT 04</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">دقة قرارات PLAY</div>
+      <div class="val" id="kpiPlayAcc">0%</div>
+      <div class="sub" id="kpiPlaySub">0 من 0 جولة</div>
+    </div>
+  </div>
+
+  <!-- 4. التوقعات الأربع (4 خانات فقط) -->
+  <div class="card">
+    <div class="sec-title">
+      <span>🎯 ترشيحات BOT 06 (أقوى 4 خانات)</span>
+      <span id="predConfTag" style="color:#a78bfa;font-size:11px;">الثقة: --%</span>
+    </div>
+    <div id="slotsContainer"></div>
+    <div class="disclaimer" id="predDisclaimer">تقديرات إحصائية مبنية على تحليل السجل وليست ضماناً للربح.</div>
+  </div>
+
+  <!-- 5. رادار الجحفلة والمخاطر -->
+  <div class="card">
+    <div class="sec-title">
+      <span>🛡️ رادار الجحفلة والحماية (BOT 04)</span>
+      <button id="resetAutoStopBtn" class="btn-red" style="display:none;padding:4px 10px;font-size:11px;" onclick="resetAutoStop()">فك الإيقاف التلقائي</button>
+    </div>
+    <div style="font-size:12px;font-weight:700;" id="jahfalaLabel">بانتظار القراءة...</div>
+    <div class="risk-bar-wrap"><div id="riskBar" class="risk-bar"></div></div>
+    <ul class="triggers-list" id="triggersList"></ul>
+  </div>
+
+  <!-- 6. شريط آخر 100 جولة + التصحيح اليدوي -->
+  <div class="card">
+    <div class="sec-title">
+      <span>📊 شريط الفواكه المنتهية (آخر 100 جولة)</span>
+      <span id="tokenStatusTag" style="font-size:11px;color:var(--green);">التوكن: نشط</span>
+    </div>
+    <div class="strip-scroll" id="historyStrip"></div>
+    <div class="row-form">
+      <input type="number" id="manualRoundId" placeholder="رقم الجولة للتصحيح اليدوي" />
+      <select id="manualFruitId">
+        <option value="1">🍊 برتقال (5x)</option>
+        <option value="2">🍋 ليمون (5x)</option>
+        <option value="3">🍇 عنب (5x)</option>
+        <option value="4">🍎 تفاح (5x)</option>
+        <option value="5">🍓 فراولة (10x)</option>
+        <option value="6">🥭 مانجو (15x)</option>
+        <option value="7">🍉 بطيخ (25x)</option>
+        <option value="8">🍒 كرز (45x)</option>
+      </select>
+      <button onclick="submitManualRound()">تسجيل يدوي</button>
+    </div>
+  </div>
+
+  <!-- 7. لوحة مراقبة البوتات الثمانية -->
+  <div class="card">
+    <div class="sec-title"><span>🤖 مراقبة منظومة البوتات الثمانية</span></div>
+    <div class="bots-grid" id="botsGrid"></div>
+  </div>
+
+  <!-- 8. إحصائيات الدقة والتعلم والاختبار خارج العينة -->
+  <div class="card">
+    <div class="sec-title"><span>📈 قياس الدقة والتعلم الذاتي (BOT 07)</span></div>
+    <table>
+      <thead>
+        <tr>
+          <th>المقياس</th>
+          <th>النتيجة</th>
+          <th>المقارنة</th>
+        </tr>
+      </thead>
+      <tbody id="statsTableBody"></tbody>
+    </table>
+  </div>
+
+  <!-- 9. سجل التوقعات والنتائج الحقيقية -->
+  <div class="card">
+    <div class="sec-title"><span>🧾 سجل التوقعات والنتائج</span></div>
+    <table>
+      <thead>
+        <tr>
+          <th>الجولة</th>
+          <th>القرار</th>
+          <th>الـ 4 خانات</th>
+          <th>النتيجة</th>
+          <th>الحالة</th>
+        </tr>
+      </thead>
+      <tbody id="predLogBody"></tbody>
+    </table>
+  </div>
+
+  <!-- 10. تحديث التوكن وإعدادات الحماية -->
+  <div class="card">
+    <div class="sec-title"><span>⚙️ تحديث التوكن وحدود الحماية (Termux المحلي)</span></div>
+    <div class="row-form">
+      <input type="text" id="tokenInput" placeholder="الصق التوكن الجديد أو طلب Proxyman هنا..." />
+      <button class="btn-green" onclick="updateToken()">تحديث التوكن</button>
+    </div>
+    <div class="row-form">
+      <input type="number" id="setMinRounds" placeholder="أقل جولات (10)" />
+      <input type="number" id="setMaxRisk" placeholder="أقصى خطر PLAY (35)" />
+      <input type="number" id="setMinConf" placeholder="أقل ثقة PLAY (62)" />
+      <button onclick="saveSettings()">حفظ الحدود</button>
+    </div>
+    <div id="actionMsg" style="font-size:11px;color:var(--green);margin-top:6px;"></div>
+  </div>
+
+  <!-- 11. سجل الأخطاء والتنبيهات -->
+  <div class="card">
+    <div class="sec-title"><span>🖥️ سجل النظام والتنبيهات</span></div>
+    <div class="logs-box" id="logsBox">Waiting for FAWAKIHAI NEXUS AI...</div>
+  </div>
+
+  <script>
+    const LOCAL_API = "http://127.0.0.1:5000";
+    const FIREBASE_URL = "https://fawakih-nexus-ai-default-rtdb.firebaseio.com/nexus_live.json";
+
+    let useLocal = true;
+    let tickCount = 0;
+
+    function toArray(v) {
+      if (!v) return [];
+      if (Array.isArray(v)) return v;
+      if (typeof v === "object") return Object.values(v);
+      return [];
+    }
+
+    async function fetchWithTimeout(url, ms) {
+      const ctrl = new AbortController();
+      const id = setTimeout(() => ctrl.abort(), ms);
+      try {
+        const res = await fetch(url, { cache: "no-store", signal: ctrl.signal });
+        clearTimeout(id);
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return await res.json();
+      } catch (e) {
+        clearTimeout(id);
+        throw e;
+      }
+    }
+
+    async function pollData() {
+      tickCount++;
+      if (!useLocal && tickCount % 8 === 0) useLocal = true;
+
+      if (useLocal) {
+        try {
+          const localData = await fetchWithTimeout(LOCAL_API + "/?t=" + Date.now(), 900);
+          if (localData && localData.system_name) {
+            renderUI(localData, "Termux محلي (1.5ث)");
+            return;
+          }
+        } catch (e) {
+          useLocal = false;
+        }
+      }
+
+      try {
+        const fbData = await fetchWithTimeout(FIREBASE_URL + "?t=" + Date.now(), 3000);
+        if (fbData && fbData.system_name) {
+          renderUI(fbData, "Firebase السحابي");
+        } else {
+          setOffline("بانتظار أول مزامنة من البوت...");
+        }
+      } catch (e) {
+        setOffline("تعذر الاتصال بـ Firebase");
+      }
+    }
+
+    function setOffline(msg) {
+      const badge = document.getElementById("connBadge");
+      badge.className = "conn-pill offline";
+      badge.textContent = "غير متصل";
+      document.getElementById("syncMeta").textContent = msg;
+    }
+
+    function renderUI(d, sourceLabel) {
+      const badge = document.getElementById("connBadge");
+      const tokenOk = d.token_status === "VALID";
+      if (d.connected && tokenOk) {
+        badge.className = "conn-pill";
+        badge.textContent = "متصل (" + (d.ping_ms || 0) + "ms)";
+      } else {
+        badge.className = "conn-pill offline";
+        badge.textContent = tokenOk ? "توقف مؤقت" : "جدد التوكن";
+      }
+
+      document.getElementById("syncMeta").textContent =
+        sourceLabel + " | آخر مزامنة: " + (d.last_sync || "--");
+
+      const tTag = document.getElementById("tokenStatusTag");
+      tTag.textContent = tokenOk ? "التوكن: نشط" : "التوكن: منتهي/مرفوض";
+      tTag.style.color = tokenOk ? "var(--green)" : "var(--red)";
+
+      // القرار المركزي
+      const dec = d.decision || {};
+      const dBox = document.getElementById("decisionBox");
+      dBox.className = "decision-box " + (dec.color || "RED");
+      document.getElementById("decisionBadge").textContent = dec.badge_ar || "⛔ لا تلعب (NO PLAY)";
+      document.getElementById("decisionSummary").textContent = dec.summary || "";
+
+      const cur = d.current_round || {};
+      document.getElementById("roundTag").textContent =
+        "جولة #" + (cur.id || "--") + " | " + (cur.is_draw ? "سحب" : (cur.second ?? "--") + "ث");
+
+      // مؤشرات KPI
+      const hist = toArray(d.history);
+      document.getElementById("kpiMem").textContent = (d.memory_count || hist.length) + " / 100";
+      document.getElementById("kpiLastWin").textContent =
+        "آخر فائز: " + (cur.last_winner_ar || "--") + " (" + (cur.last_mult || 5) + "x)";
+
+      const jhf = d.jahfala || {};
+      const rScore = Number(jhf.jahfala_score || 0);
+      document.getElementById("kpiRisk").textContent = rScore + "%";
+      document.getElementById("kpiRisk").style.color =
+        rScore >= 58 ? "var(--red)" : rScore >= 36 ? "var(--amber)" : "var(--green)";
+      document.getElementById("kpiRiskLbl").textContent = jhf.risk_level || "BOT 04";
+
+      const st = d.stats || {};
+      document.getElementById("kpiPlayAcc").textContent = (st.play_accuracy || 0) + "%";
+      document.getElementById("kpiPlaySub").textContent =
+        (st.play_hits || 0) + " من " + (st.play_total || 0) + " جولة PLAY";
+
+      // الخانات الأربع
+      const pred = d.prediction || {};
+      const slots = toArray(pred.slots);
+      document.getElementById("predConfTag").textContent = "الثقة: " + (pred.confidence || 0) + "%";
+      const slotsWrap = document.getElementById("slotsContainer");
+
+      if (dec.show_predictions && slots.length === 4) {
+        slotsWrap.innerHTML = `<div class="slots-grid">${slots.map(s => `
+          <div class="slot-card ${s.rank === 1 ? "rank-1" : ""}">
+            <div class="slot-rank">#${s.rank}</div>
+            <div class="slot-ico">${s.icon}</div>
+            <div class="slot-name">${s.ar} (${s.mult}x)</div>
+            <div class="slot-prob">${s.prob}%</div>
+            <div class="slot-conf">ثقة: ${s.confidence}%</div>
+            <div class="slot-reason">${s.reason}</div>
+          </div>
+        `).join("")}</div>`;
+      } else {
+        slotsWrap.innerHTML = `<div class="blocked-slots">
+          🚫 تم حجب الخانات الأربع تلقائياً لحماية رصيدك لأن القرار الحالي هو <strong>NO PLAY</strong>.
+        </div>`;
+      }
+
+      // رادار الجحفلة
+      document.getElementById("jahfalaLabel").textContent =
+        (jhf.risk_label || "") + " (" + rScore + "%)";
+      const rBar = document.getElementById("riskBar");
+      rBar.style.width = Math.min(100, rScore) + "%";
+      rBar.style.background = rScore >= 58 ? "var(--red)" : rScore >= 36 ? "var(--amber)" : "var(--green)";
+
+      const triggers = toArray(jhf.triggers);
+      document.getElementById("triggersList").innerHTML = triggers.length
+        ? triggers.map(t => `<li>⚠️ ${t}</li>`).join("")
+        : "<li>✅ لا توجد مؤشرات جحفلة شاذة في القراءة الحالية.</li>";
+
+      document.getElementById("resetAutoStopBtn").style.display = jhf.auto_stop ? "inline-block" : "none";
+
+      // شريط الجولات
+      const newestFirst = hist.slice().reverse().slice(0, 40);
+      document.getElementById("historyStrip").innerHTML = newestFirst.map(item => `
+        <div class="round-chip">
+          <div class="r-id">#${item.id}</div>
+          <div class="r-ic">${item.icon || "🍊"}</div>
+          <div class="r-mu">${item.mult || 5}x</div>
+        </div>
+      `).join("");
+
+      // البوتات الثمانية
+      const bots = toArray(d.bots);
+      document.getElementById("botsGrid").innerHTML = bots.map(b => {
+        const cls = b.status === "يكتشف خطراً" || b.status === "فشل الاتصال" ? "danger"
+                  : b.status === "يحلل" || b.status === "ينتظر البيانات" ? "warn" : "";
+        return `
+          <div class="bot-card">
+            <div class="bot-top">
+              <div class="bot-title">${b.name}</div>
+              <div class="bot-st ${cls}">${b.status}</div>
+            </div>
+            <div class="bot-desc">${b.reason}</div>
+            <div class="bot-imp">الأثر: ${b.impact}</div>
+          </div>
+        `;
+      }).join("");
+
+      // إحصائيات التعلم والاختبار
+      document.getElementById("statsTableBody").innerHTML = `
+        <tr><td>الاختبار خارج العينة (Walk-Forward)</td><td><strong>${st.walk_forward_rate || 0}%</strong></td><td>العشوائي: 50% | الثابت: ${st.static_5x_baseline_rate || 0}%</td></tr>
+        <tr><td>نتائج قرار PLAY</td><td><strong>${st.play_accuracy || 0}%</strong></td><td>${st.play_hits || 0} فوز من ${st.play_total || 0}</td></tr>
+        <tr><td>جحفلات تم تفاديها بـ NO PLAY</td><td><strong>${st.no_play_avoided_traps || 0}</strong></td><td>من أصل ${st.no_play_total || 0} إيقاف</td></tr>
+        <tr><td>الإنذارات الخاطئة</td><td><strong>${st.false_alarms || 0}</strong></td><td>إجمالي المقيم: ${st.total_evaluated || 0}</td></tr>
+      `;
+
+      // سجل التوقعات والنتائج
+      const pLog = toArray(d.prediction_log).slice().reverse().slice(0, 15);
+      document.getElementById("predLogBody").innerHTML = pLog.length
+        ? pLog.map(row => `
+            <tr>
+              <td style="direction:ltr;">#${row.round_id}</td>
+              <td>${row.decision}</td>
+              <td>${toArray(row.predicted_4).join(" ")}</td>
+              <td>${row.actual}</td>
+              <td>${row.hit ? "✅" : "❌"}</td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="5" style="color:var(--muted);">لا توجد جولات مقيّمة بعد</td></tr>`;
+
+      // السجل
+      const logs = toArray(d.logs);
+      if (logs.length) {
+        const box = document.getElementById("logsBox");
+        box.innerHTML = logs.join("<br>");
+        box.scrollTop = box.scrollHeight;
+      }
+    }
+
+    async function postLocal(path, payload) {
+      const msg = document.getElementById("actionMsg");
+      try {
+        const r = await fetch(LOCAL_API + path, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const j = await r.json();
+        msg.style.color = j.ok ? "var(--green)" : "var(--red)";
+        msg.textContent = j.message || j.error || "تم التنفيذ";
+      } catch (e) {
+        msg.style.color = "var(--amber)";
+        msg.textContent = "هذا الإجراء يتطلب فتح الموقع من نفس الهاتف الذي يعمل عليه Termux.";
+      }
+    }
+
+    function updateToken() {
+      const val = document.getElementById("tokenInput").value.trim();
+      if (!val) return;
+      postLocal("/api/set_token", { token: val });
+      document.getElementById("tokenInput").value = "";
+    }
+
+    function submitManualRound() {
+      const rid = Number(document.getElementById("manualRoundId").value);
+      const fid = Number(document.getElementById("manualFruitId").value);
+      if (!rid) return;
+      postLocal("/api/manual_round", { round_id: rid, fruit_id: fid });
+      document.getElementById("manualRoundId").value = "";
+    }
+
+    function resetAutoStop() {
+      postLocal("/api/reset_autostop", {});
+    }
+
+    function saveSettings() {
+      const payload = {};
+      const m = document.getElementById("setMinRounds").value;
+      const r = document.getElementById("setMaxRisk").value;
+      const c = document.getElementById("setMinConf").value;
+      if (m) payload.min_rounds = Number(m);
+      if (r) payload.max_risk_for_play = Number(r);
+      if (c) payload.min_conf_for_play = Number(c);
+      postLocal("/api/settings", payload);
+    }
+
+    setInterval(pollData, 1500);
+    pollData();
+  </script>
+</body>
+</html>
