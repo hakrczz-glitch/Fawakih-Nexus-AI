@@ -104,28 +104,54 @@
   </div>
 
   <script>
-    const DB_URL = "https://fawakih-nexus-ai-default-rtdb.firebaseio.com/fawakih_live.json";
+    const LIVE_URL = "https://fawakih-nexus-worker.onrender.com/live";
+    const FALLBACK_DB_URL = "https://fawakih-nexus-ai-default-rtdb.firebaseio.com/fawakih_live.json";
     const FRUITS = {
-      1: { name: "تفاح", emoji: "🍎", mult: "5x" },
+      1: { name: "برتقال", emoji: "🍊", mult: "5x" },
       2: { name: "ليمون", emoji: "🍋", mult: "5x" },
-      3: { name: "برتقال", emoji: "🍊", mult: "5x" },
-      4: { name: "عنب", emoji: "🍇", mult: "5x" },
+      3: { name: "عنب", emoji: "🍇", mult: "5x" },
+      4: { name: "تفاح", emoji: "🍎", mult: "5x" },
       5: { name: "فراولة", emoji: "🍓", mult: "10x" },
       6: { name: "مانجو", emoji: "🥭", mult: "15x" },
-      7: { name: "بطيخ (جح)", emoji: "🍉", mult: "25x" },
+      7: { name: "بطيخ", emoji: "🍉", mult: "25x" },
       8: { name: "كرز", emoji: "🍒", mult: "45x" }
     };
 
+    function resolveFruit(item) {
+      if (item != null && typeof item === "object") {
+        const id = Number(item.fruitId ?? item.fruit_id ?? item.id ?? 0);
+        const base = FRUITS[id] || { name: "فاكهة " + id, emoji: "🎰", mult: "" };
+        const rawMult = item.mult != null ? String(item.mult) : base.mult;
+        const mult = rawMult ? (rawMult.endsWith("x") ? rawMult : rawMult + "x") : "";
+        return {
+          id,
+          name: item.name || base.name,
+          emoji: item.emoji || base.emoji,
+          mult
+        };
+      }
+      const id = Number(item || 0);
+      return FRUITS[id] || { id, name: "فاكهة " + id, emoji: "🎰", mult: "" };
+    }
+
+    async function fetchLiveData() {
+      try {
+        const res = await fetch(LIVE_URL + "?t=" + Date.now(), { cache: "no-store" });
+        if (res.ok) return await res.json();
+      } catch (e) {}
+      const fbRes = await fetch(FALLBACK_DB_URL + "?t=" + Date.now(), { cache: "no-store" });
+      return await fbRes.json();
+    }
+
     async function syncLive() {
       try {
-        const res = await fetch(DB_URL + "?t=" + Date.now(), { cache: "no-store" });
-        const data = await res.json();
+        const data = await fetchLiveData();
         if (!data) return;
 
-        const rNo = data.round?.currentNo || "---";
+        const rNo = data.round?.currentNo || data.current_round || "---";
         document.getElementById("cur-round").textContent = "#" + rNo;
 
-        const chick = data.predictions?.chick_opportunity || {};
+        const chick = data.predictions?.chick_opportunity || data.chick || {};
         const pct = chick.opportunity_pct ?? 0;
         document.getElementById("chick-pct").textContent = pct + "%";
         document.getElementById("chick-fill").style.width = Math.min(100, pct) + "%";
@@ -144,18 +170,16 @@
         let prim = data.predictions?.primary || [];
         let back = data.predictions?.backup || [];
         if (!prim.length && Array.isArray(chick.top_5_ids)) {
-          prim = chick.top_5_ids.slice(0, 2).map(id => ({ fruit_id: id }));
-          back = chick.top_5_ids.slice(2, 5).map(id => ({ fruit_id: id }));
+          prim = chick.top_5_ids.slice(0, 2);
+          back = chick.top_5_ids.slice(2, 5);
         }
         let fHtml = "";
         prim.forEach(item => {
-          const id = item.fruit_id || item.id || item;
-          const f = FRUITS[id] || { name: "فاكهة " + id, emoji: "🎰", mult: "" };
+          const f = resolveFruit(item);
           fHtml += `<div class="fruit-card primary"><div class="fruit-tag">أساسية ★ (${f.mult})</div><div class="fruit-emoji">${f.emoji}</div><div class="fruit-name">${f.name}</div></div>`;
         });
         back.forEach(item => {
-          const id = item.fruit_id || item.id || item;
-          const f = FRUITS[id] || { name: "فاكهة " + id, emoji: "🎰", mult: "" };
+          const f = resolveFruit(item);
           fHtml += `<div class="fruit-card"><div class="fruit-tag">احتياطية (${f.mult})</div><div class="fruit-emoji">${f.emoji}</div><div class="fruit-name">${f.name}</div></div>`;
         });
         grid.innerHTML = fHtml;
@@ -163,8 +187,7 @@
         const strip = data.strip_20 || [];
         document.getElementById("strip-count").textContent = `${strip.length} / 20`;
         document.getElementById("strip").innerHTML = strip.map(s => {
-          const id = s.fruitId || s;
-          const f = FRUITS[id] || { emoji: "❓", mult: "" };
+          const f = resolveFruit(s);
           return `<div class="strip-item"><div style="font-size:0.68rem;color:var(--muted)">#${s.roundNo || ""}</div><div style="font-size:1.3rem">${f.emoji}</div><div style="font-size:0.7rem;color:var(--gold)">${f.mult}</div></div>`;
         }).join("");
 
@@ -184,7 +207,7 @@
         document.getElementById("last-sync").textContent =
           `آخر مزامنة من الخادم: ${data.round?.lastSync || ""} | تحديث الواجهة: ${nowStr}`;
       } catch (e) {
-        document.getElementById("last-sync").textContent = "جاري إعادة الاتصال بقاعدة البيانات...";
+        document.getElementById("last-sync").textContent = "جاري إعادة الاتصال بالخادم...";
       }
     }
 
