@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>FAWAKIHAI NEXUS AI — القناص الذكي 10,000 جولة</title>
+  <title>FAWAKIHAI NEXUS AI — القناص الخماسي الذكي</title>
   <style>
     :root {
       --bg: #060a12;
@@ -46,8 +46,8 @@
     .header p { color: var(--muted); font-size: 0.78rem; margin-bottom: 10px; }
     .badges { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
     .badge {
-      font-size: 0.7rem;
-      padding: 4px 10px;
+      font-size: 0.68rem;
+      padding: 4px 9px;
       border-radius: 999px;
       border: 1px solid var(--green);
       color: var(--green);
@@ -62,7 +62,7 @@
       text-align: center;
     }
     .stat-label { color: var(--muted); font-size: 0.72rem; margin-bottom: 4px; }
-    .stat-val { font-size: 1.05rem; font-weight: 800; color: var(--cyan); }
+    .stat-val { font-size: 1.02rem; font-weight: 800; color: var(--cyan); }
     .decision-box {
       border-radius: 16px;
       padding: 18px 14px;
@@ -82,36 +82,38 @@
       margin-bottom: 6px;
     }
     .decision-box.play .decision-title { color: var(--green); }
-    .decision-reason { font-size: 0.9rem; color: var(--text); line-height: 1.45; }
+    .decision-reason { font-size: 0.88rem; color: var(--text); line-height: 1.45; }
     .section-title {
-      font-size: 0.86rem;
+      font-size: 0.85rem;
       font-weight: 700;
       margin-bottom: 8px;
       display: flex;
       justify-content: space-between;
       align-items: center;
     }
-    .fruits-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .fruits-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .fruits-grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
     .fruit-card {
       background: #09101f;
       border: 1px solid var(--border);
       border-radius: 14px;
-      padding: 12px 8px;
+      padding: 10px 6px;
       text-align: center;
     }
     .fruit-card.small { border-color: var(--cyan); }
     .fruit-card.big { border-color: var(--gold); background: rgba(245, 158, 11, 0.06); }
-    .fruit-tag { font-size: 0.72rem; font-weight: 700; margin-bottom: 4px; }
+    .fruit-tag { font-size: 0.68rem; font-weight: 700; margin-bottom: 4px; }
     .fruit-card.small .fruit-tag { color: var(--cyan); }
     .fruit-card.big .fruit-tag { color: var(--gold); }
-    .fruit-emoji { font-size: 2.1rem; margin: 4px 0; }
-    .fruit-name { font-size: 1.05rem; font-weight: 800; }
-    .fruit-sub { font-size: 0.72rem; color: var(--muted); margin-top: 4px; }
+    .fruit-emoji { font-size: 1.95rem; margin: 3px 0; }
+    .fruit-name { font-size: 0.98rem; font-weight: 800; }
+    .fruit-sub { font-size: 0.68rem; color: var(--muted); margin-top: 4px; line-height: 1.3; }
     .wait-msg {
       text-align: center;
       color: var(--muted);
-      font-size: 0.85rem;
-      padding: 14px 8px;
+      font-size: 0.84rem;
+      padding: 12px 6px;
+      grid-column: 1 / -1;
     }
     .strip { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0; }
     .strip-item {
@@ -123,12 +125,21 @@
       text-align: center;
     }
     .strip-item:first-child { border-color: var(--gold); }
+    .know-item {
+      background: #09101f;
+      border-right: 3px solid var(--gold);
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      margin-bottom: 6px;
+      line-height: 1.45;
+    }
     .lesson-item {
       background: #09101f;
       border-right: 3px solid var(--cyan);
       padding: 8px 10px;
       border-radius: 8px;
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       margin-bottom: 6px;
       line-height: 1.4;
     }
@@ -139,11 +150,11 @@
 
   <div class="card header">
     <h1>FAWAKIHAI NEXUS AI ⚡</h1>
-    <p>نظام القنص الذاتي 24/7 — يحلل ويحفظ حتى 10,000 جولة ويتعلم تلقائياً</p>
+    <p>قناص الـ 5 خانات الذكي — يحلل ويجمع كل 1,000 جولة ويتعلّم ذاتياً 24/7</p>
     <div class="badges">
-      <span class="badge">AI 24/7: ON</span>
-      <span class="badge">SNIPER: 2 صغار + 2 كبار</span>
+      <span class="badge">SNIPER 5: 3 صغار + 2 كبار</span>
       <span class="badge">ARCHIVE: 10,000</span>
+      <span class="badge">1K DEEP-LEARN</span>
       <span class="badge">COPY-GUARD: ON</span>
     </div>
   </div>
@@ -170,16 +181,16 @@
 
   <div class="card">
     <div class="section-title" style="color:var(--cyan);">
-      <span>🛡️ فواكه التأمين الصغيرة (2 صغار)</span>
-      <span>5x / 10x</span>
+      <span>🛡️ فواكه التأمين الصغيرة (حد أقصى 3)</span>
+      <span id="split-badge" style="color:var(--gold); font-size:0.75rem;">3 صغار + 2 كبار</span>
     </div>
-    <div id="small-grid" class="fruits-grid"></div>
+    <div id="small-grid" class="fruits-grid-3"></div>
 
     <div class="section-title" style="color:var(--gold); margin-top:14px;">
-      <span>🎯 فواكه قنص المضاعفات (2 كبار)</span>
+      <span>🎯 فواكه قنص المضاعفات الكبيرة</span>
       <span>15x / 25x / 45x</span>
     </div>
-    <div id="big-grid" class="fruits-grid"></div>
+    <div id="big-grid" class="fruits-grid-2"></div>
   </div>
 
   <div class="card">
@@ -192,14 +203,21 @@
 
   <div class="card">
     <div class="section-title" style="color:var(--gold);">
-      <span>🧠 سجل التعلم الذاتي وتحليل الغدر (يعمل 24/7)</span>
+      <span>📘 فهم الذكاء الاصطناعي المستخرج</span>
+      <span id="next-1k" style="color:var(--muted); font-size:0.74rem;">المحطة: 1,000</span>
+    </div>
+    <div id="knowledge-list"></div>
+  </div>
+
+  <div class="card">
+    <div class="section-title" style="color:var(--cyan);">
+      <span>🧠 سجل التعلم الذاتي وتصحيح الغدر</span>
     </div>
     <div id="lessons-list"></div>
     <div id="last-sync" class="footer-sync">آخر مزامنة من السيرفر: جاري الاتصال...</div>
   </div>
 
   <script>
-    // حماية كاملة ضد النسخ والاختصارات
     document.addEventListener("contextmenu", e => e.preventDefault());
     document.addEventListener("copy", e => e.preventDefault());
     document.addEventListener("cut", e => e.preventDefault());
@@ -273,21 +291,29 @@
         document.getElementById("dec-title").textContent = dec.verdict || (canPlay ? "العب الآن ✅" : "لا تلعب ⛔");
         document.getElementById("dec-reason").textContent = dec.reason || "";
 
+        const splitLabel = data.predictions?.split_label || "3 صغار + 2 كبار";
+        document.getElementById("split-badge").textContent = splitLabel;
+
         const smalls = data.predictions?.small_picks || [];
         const bigs = data.predictions?.big_picks || [];
 
+        const smallGrid = document.getElementById("small-grid");
+        const bigGrid = document.getElementById("big-grid");
+        smallGrid.className = smalls.length === 2 ? "fruits-grid-2" : "fruits-grid-3";
+        bigGrid.className = bigs.length === 3 ? "fruits-grid-3" : "fruits-grid-2";
+
         if (!canPlay || (!smalls.length && !bigs.length)) {
-          document.getElementById("small-grid").innerHTML = `<div class="wait-msg" style="grid-column:1/-1;">بانتظار إشارة (العب الآن ✅) لعرض الصغار</div>`;
-          document.getElementById("big-grid").innerHTML = `<div class="wait-msg" style="grid-column:1/-1;">بانتظار إشارة (العب الآن ✅) لعرض الكبار</div>`;
+          smallGrid.innerHTML = `<div class="wait-msg">بانتظار إشارة (العب الآن ✅) لعرض الصغار</div>`;
+          bigGrid.innerHTML = `<div class="wait-msg">بانتظار إشارة (العب الآن ✅) لعرض الكبار</div>`;
         } else {
-          document.getElementById("small-grid").innerHTML = smalls.map(it => {
+          smallGrid.innerHTML = smalls.map(it => {
             const f = resolveFruit(it);
-            return `<div class="fruit-card small"><div class="fruit-tag">تأمين صغير (${f.mult})</div><div class="fruit-emoji">${f.emoji}</div><div class="fruit-name">${f.name}</div><div class="fruit-sub">${f.reason}</div></div>`;
+            return `<div class="fruit-card small"><div class="fruit-tag">صغير (${f.mult})</div><div class="fruit-emoji">${f.emoji}</div><div class="fruit-name">${f.name}</div><div class="fruit-sub">${f.reason}</div></div>`;
           }).join("");
 
-          document.getElementById("big-grid").innerHTML = bigs.map(it => {
+          bigGrid.innerHTML = bigs.map(it => {
             const f = resolveFruit(it);
-            return `<div class="fruit-card big"><div class="fruit-tag">قنص كبير (${f.mult})</div><div class="fruit-emoji">${f.emoji}</div><div class="fruit-name">${f.name}</div><div class="fruit-sub">${f.reason}</div></div>`;
+            return `<div class="fruit-card big"><div class="fruit-tag">كبير (${f.mult})</div><div class="fruit-emoji">${f.emoji}</div><div class="fruit-name">${f.name}</div><div class="fruit-sub">${f.reason}</div></div>`;
           }).join("");
         }
 
@@ -298,10 +324,21 @@
           return `<div class="strip-item"><div style="font-size:0.65rem;color:var(--muted)">#${s.roundNo || ""}</div><div style="font-size:1.3rem">${f.emoji}</div><div style="font-size:0.68rem;color:var(--gold)">${f.mult}</div></div>`;
         }).join("");
 
+        const kRep = learn.knowledge_report || {};
+        const nextTarget = kRep.next_1k_target || 1000;
+        document.getElementById("next-1k").textContent = `التوليف القادم: ${Number(nextTarget).toLocaleString()} جولة`;
+        const kPoints = kRep.summary_points || [];
+        const milestones = kRep.milestone_history || [];
+        let kHtml = kPoints.map(p => `<div class="know-item">${p}</div>`).join("");
+        if (milestones.length) {
+          kHtml += milestones.slice(0, 2).map(m => `<div class="know-item" style="border-color:var(--green)">🏆 ${m.insight}</div>`).join("");
+        }
+        document.getElementById("knowledge-list").innerHTML = kHtml || `<div class="wait-msg">جاري تجميع الجولات وبناء تقرير الفهم...</div>`;
+
         const lessons = learn.ai_lessons || [];
         document.getElementById("lessons-list").innerHTML = lessons.length
-          ? lessons.slice(0, 8).map(l => `<div class="lesson-item">${l}</div>`).join("")
-          : `<div class="wait-msg">الذكاء الاصطناعي يراقب السيرفر ويبني أرشيف الـ 10,000 جولة تلقائياً...</div>`;
+          ? lessons.slice(0, 6).map(l => `<div class="lesson-item">${l}</div>`).join("")
+          : `<div class="wait-msg">الذكاء الاصطناعي يراقب السيرفر ويسجل الدروس تلقائياً...</div>`;
 
         const nowStr = new Date().toLocaleTimeString("ar-EG");
         document.getElementById("last-sync").textContent = `آخر مزامنة من السيرفر: ${data.round?.lastSync || ""} | تحديث: ${nowStr}`;
