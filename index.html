@@ -2,13 +2,13 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FAWAKIHAI NEXUS AI — المحرك الذكي 24/7</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>FAWAKIHAI NEXUS AI — القناص الذكي 10,000 جولة</title>
   <style>
     :root {
-      --bg: #070b14;
-      --card: #0f172a;
-      --border: #1e293b;
+      --bg: #060a12;
+      --card: #0e1628;
+      --border: #1e2d4a;
       --text: #f8fafc;
       --muted: #94a3b8;
       --green: #10b981;
@@ -16,96 +16,204 @@
       --gold: #f59e0b;
       --cyan: #06b6d4;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-    body { background: var(--bg); color: var(--text); padding: 12px; max-width: 540px; margin: auto; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
-    .header { text-align: center; border-color: #1e3a5f; }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      user-select: none !important;
+      -webkit-user-select: none !important;
+      -moz-user-select: none !important;
+      -ms-user-select: none !important;
+      -webkit-touch-callout: none !important;
+    }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      padding: 12px;
+      max-width: 520px;
+      margin: auto;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .header { text-align: center; border-color: #243b63; }
     .header h1 { color: var(--gold); font-size: 1.25rem; margin-bottom: 4px; }
     .header p { color: var(--muted); font-size: 0.78rem; margin-bottom: 10px; }
     .badges { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
-    .badge { font-size: 0.72rem; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--green); color: var(--green); background: rgba(16,185,129,0.08); }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
-    .stat-box { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px; text-align: center; }
-    .stat-label { color: var(--muted); font-size: 0.78rem; margin-bottom: 4px; }
-    .stat-val { font-size: 1.3rem; font-weight: 700; color: var(--cyan); }
-    .decision-box { border-radius: 14px; padding: 16px; text-align: center; margin-bottom: 12px; border: 2px solid var(--red); background: rgba(239,68,68,0.1); }
-    .decision-box.play { border-color: var(--green); background: rgba(16,185,129,0.12); }
-    .decision-title { font-size: 1.5rem; font-weight: 800; color: var(--red); margin-bottom: 6px; }
+    .badge {
+      font-size: 0.7rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--green);
+      color: var(--green);
+      background: rgba(16, 185, 129, 0.08);
+    }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .stat-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 6px;
+      text-align: center;
+    }
+    .stat-label { color: var(--muted); font-size: 0.72rem; margin-bottom: 4px; }
+    .stat-val { font-size: 1.05rem; font-weight: 800; color: var(--cyan); }
+    .decision-box {
+      border-radius: 16px;
+      padding: 18px 14px;
+      text-align: center;
+      margin-bottom: 12px;
+      border: 2px solid var(--red);
+      background: rgba(239, 68, 68, 0.12);
+    }
+    .decision-box.play {
+      border-color: var(--green);
+      background: rgba(16, 185, 129, 0.14);
+    }
+    .decision-title {
+      font-size: 1.65rem;
+      font-weight: 900;
+      color: var(--red);
+      margin-bottom: 6px;
+    }
     .decision-box.play .decision-title { color: var(--green); }
-    .decision-reason { font-size: 0.9rem; color: var(--text); margin-bottom: 8px; line-height: 1.4; }
-    .decision-meta { font-size: 0.76rem; color: var(--muted); }
-    .chick-bar { height: 8px; background: #1e293b; border-radius: 999px; overflow: hidden; margin-top: 8px; }
-    .chick-fill { height: 100%; background: linear-gradient(90deg, var(--gold), var(--green)); transition: width 0.4s ease; }
-    .fruits-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
-    .fruit-card { background: #0b1220; border: 1px solid var(--border); border-radius: 12px; padding: 10px; text-align: center; }
-    .fruit-card.primary { border-color: var(--green); }
-    .fruit-tag { font-size: 0.72rem; color: var(--gold); margin-bottom: 4px; }
-    .fruit-card.primary .fruit-tag { color: var(--green); }
-    .fruit-emoji { font-size: 1.8rem; margin: 4px 0; }
-    .fruit-name { font-weight: 700; font-size: 1rem; }
-    .strip { display: flex; gap: 6px; overflow-x: auto; padding: 6px 0; }
-    .strip-item { min-width: 52px; background: #0b1220; border: 1px solid var(--border); border-radius: 10px; padding: 6px; text-align: center; }
+    .decision-reason { font-size: 0.9rem; color: var(--text); line-height: 1.45; }
+    .section-title {
+      font-size: 0.86rem;
+      font-weight: 700;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .fruits-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .fruit-card {
+      background: #09101f;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 8px;
+      text-align: center;
+    }
+    .fruit-card.small { border-color: var(--cyan); }
+    .fruit-card.big { border-color: var(--gold); background: rgba(245, 158, 11, 0.06); }
+    .fruit-tag { font-size: 0.72rem; font-weight: 700; margin-bottom: 4px; }
+    .fruit-card.small .fruit-tag { color: var(--cyan); }
+    .fruit-card.big .fruit-tag { color: var(--gold); }
+    .fruit-emoji { font-size: 2.1rem; margin: 4px 0; }
+    .fruit-name { font-size: 1.05rem; font-weight: 800; }
+    .fruit-sub { font-size: 0.72rem; color: var(--muted); margin-top: 4px; }
+    .wait-msg {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.85rem;
+      padding: 14px 8px;
+    }
+    .strip { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0; }
+    .strip-item {
+      min-width: 50px;
+      background: #09101f;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 4px;
+      text-align: center;
+    }
     .strip-item:first-child { border-color: var(--gold); }
-    .bot-row { display: flex; justify-content: space-between; align-items: center; background: #0b1220; border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px; margin-bottom: 6px; font-size: 0.8rem; }
-    .bot-row.sup { border-color: var(--gold); background: rgba(245,158,11,0.08); }
-    .bot-status { color: var(--green); font-weight: 700; font-size: 0.72rem; }
-    .footer-sync { text-align: center; color: var(--cyan); font-size: 0.78rem; margin-top: 8px; }
+    .lesson-item {
+      background: #09101f;
+      border-right: 3px solid var(--cyan);
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      margin-bottom: 6px;
+      line-height: 1.4;
+    }
+    .footer-sync { text-align: center; color: var(--cyan); font-size: 0.75rem; margin-top: 6px; }
   </style>
 </head>
-<body>
+<body oncontextmenu="return false;" onselectstart="return false;" ondragstart="return false;">
 
   <div class="card header">
     <h1>FAWAKIHAI NEXUS AI ⚡</h1>
-    <p>أداة تحليل إحصائي مستقلة 24/7 — غير تابعة رسمياً لشركة يلا</p>
+    <p>نظام القنص الذاتي 24/7 — يحلل ويحفظ حتى 10,000 جولة ويتعلم تلقائياً</p>
     <div class="badges">
-      <span class="badge">FIREBASE: ON</span>
-      <span class="badge">TOKEN: ON</span>
-      <span class="badge">API: ON</span>
-      <span class="badge">LEARNING: ON</span>
-      <span class="badge">BOT_13: ON</span>
+      <span class="badge">AI 24/7: ON</span>
+      <span class="badge">SNIPER: 2 صغار + 2 كبار</span>
+      <span class="badge">ARCHIVE: 10,000</span>
+      <span class="badge">COPY-GUARD: ON</span>
     </div>
   </div>
 
-  <div class="grid-2">
+  <div class="grid-3">
     <div class="stat-box">
       <div class="stat-label">الجولة الحالية</div>
       <div id="cur-round" class="stat-val">#---</div>
     </div>
     <div class="stat-box">
-      <div class="stat-label">مؤشر فرص CHICK</div>
-      <div id="chick-pct" class="stat-val" style="color:var(--gold)">--%</div>
-      <div class="chick-bar"><div id="chick-fill" class="chick-fill" style="width:0%"></div></div>
+      <div class="stat-label">أرشيف الذاكرة</div>
+      <div id="archive-count" class="stat-val" style="color:var(--gold)">0 / 10,000</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">ربح / خسارة اللعب</div>
+      <div id="win-loss" class="stat-val" style="color:var(--green)">0 ✅ / 0 ❌</div>
     </div>
   </div>
 
   <div id="decision-box" class="decision-box">
-    <div id="dec-title" class="decision-title">جاري المزامنة الحية...</div>
-    <div id="dec-reason" class="decision-reason">بانتظار قراءة البوت الأعلى BOT_13</div>
-    <div id="dec-meta" class="decision-meta">--</div>
+    <div id="dec-title" class="decision-title">جاري الاتصال بالذكاء الاصطناعي...</div>
+    <div id="dec-reason" class="decision-reason">بانتظار قراءة الجولة من السيرفر</div>
   </div>
 
   <div class="card">
-    <div style="font-weight:700; color:var(--gold); font-size:0.9rem;">🎯 ترشيحات CHICK + المحرك الذكي (2 أساسية + 3 احتياطية)</div>
-    <div id="fruits-grid" class="fruits-grid"></div>
+    <div class="section-title" style="color:var(--cyan);">
+      <span>🛡️ فواكه التأمين الصغيرة (2 صغار)</span>
+      <span>5x / 10x</span>
+    </div>
+    <div id="small-grid" class="fruits-grid"></div>
+
+    <div class="section-title" style="color:var(--gold); margin-top:14px;">
+      <span>🎯 فواكه قنص المضاعفات (2 كبار)</span>
+      <span>15x / 25x / 45x</span>
+    </div>
+    <div id="big-grid" class="fruits-grid"></div>
   </div>
 
   <div class="card">
-    <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:0.88rem; font-weight:700;">
-      <span>📊 شريط آخر 20 جولة حية</span>
+    <div class="section-title">
+      <span>📊 شريط آخر 20 جولة (الأحدث يميناً)</span>
       <span id="strip-count" style="color:var(--muted)">0 / 20</span>
     </div>
     <div id="strip" class="strip"></div>
   </div>
 
   <div class="card">
-    <div style="font-weight:700; color:var(--gold); font-size:0.9rem; margin-bottom:8px;">🤖 البوت المشرف الأعلى (BOT_13) + البوتات الـ 12</div>
-    <div id="bots-list"></div>
-    <div id="last-sync" class="footer-sync">آخر مزامنة من الخادم: جاري الاتصال...</div>
+    <div class="section-title" style="color:var(--gold);">
+      <span>🧠 سجل التعلم الذاتي وتحليل الغدر (يعمل 24/7)</span>
+    </div>
+    <div id="lessons-list"></div>
+    <div id="last-sync" class="footer-sync">آخر مزامنة من السيرفر: جاري الاتصال...</div>
   </div>
 
   <script>
+    // حماية كاملة ضد النسخ والاختصارات
+    document.addEventListener("contextmenu", e => e.preventDefault());
+    document.addEventListener("copy", e => e.preventDefault());
+    document.addEventListener("cut", e => e.preventDefault());
+    document.addEventListener("selectstart", e => e.preventDefault());
+    document.addEventListener("keydown", e => {
+      if ((e.ctrlKey || e.metaKey) && ["c", "u", "s", "a", "p", "x"].includes(e.key.toLowerCase())) {
+        e.preventDefault();
+      }
+      if (e.key === "F12") e.preventDefault();
+    });
+
     const LIVE_URL = "https://fawakih-nexus-worker.onrender.com/live";
-    const FALLBACK_DB_URL = "https://fawakih-nexus-ai-default-rtdb.firebaseio.com/fawakih_live.json";
+    const FALLBACK_URL = "https://fawakih-nexus-ai-default-rtdb.firebaseio.com/fawakih_live.json";
+
     const FRUITS = {
       1: { name: "برتقال", emoji: "🍊", mult: "5x" },
       2: { name: "ليمون", emoji: "🍋", mult: "5x" },
@@ -118,101 +226,92 @@
     };
 
     function resolveFruit(item) {
-      if (item != null && typeof item === "object") {
-        const id = Number(item.fruitId ?? item.fruit_id ?? item.id ?? 0);
-        const base = FRUITS[id] || { name: "فاكهة " + id, emoji: "🎰", mult: "" };
-        const rawMult = item.mult != null ? String(item.mult) : base.mult;
-        const mult = rawMult ? (rawMult.endsWith("x") ? rawMult : rawMult + "x") : "";
+      if (item && typeof item === "object") {
+        const id = Number(item.fruitId || item.f || item.id || 0);
+        const base = FRUITS[id] || { name: "فاكهة", emoji: "🎰", mult: "" };
+        const m = item.mult ? (String(item.mult).endsWith("x") ? item.mult : item.mult + "x") : base.mult;
         return {
-          id,
           name: item.name || base.name,
           emoji: item.emoji || base.emoji,
-          mult
+          mult: m,
+          reason: item.reason || ""
         };
       }
-      const id = Number(item || 0);
-      return FRUITS[id] || { id, name: "فاكهة " + id, emoji: "🎰", mult: "" };
+      return FRUITS[Number(item)] || { name: "فاكهة", emoji: "🎰", mult: "", reason: "" };
     }
 
-    async function fetchLiveData() {
+    async function getData() {
       try {
-        const res = await fetch(LIVE_URL + "?t=" + Date.now(), { cache: "no-store" });
-        if (res.ok) return await res.json();
+        const r = await fetch(LIVE_URL + "?t=" + Date.now(), { cache: "no-store" });
+        if (r.ok) return await r.json();
       } catch (e) {}
-      const fbRes = await fetch(FALLBACK_DB_URL + "?t=" + Date.now(), { cache: "no-store" });
-      return await fbRes.json();
+      const fb = await fetch(FALLBACK_URL + "?t=" + Date.now(), { cache: "no-store" });
+      return await fb.json();
     }
 
-    async function syncLive() {
+    async function syncUI() {
       try {
-        const data = await fetchLiveData();
+        const data = await getData();
         if (!data) return;
 
-        const rNo = data.round?.currentNo || data.current_round || "---";
+        const rNo = data.round?.currentNo || "---";
         document.getElementById("cur-round").textContent = "#" + rNo;
 
-        const chick = data.predictions?.chick_opportunity || data.chick || {};
-        const pct = chick.opportunity_pct ?? 0;
-        document.getElementById("chick-pct").textContent = pct + "%";
-        document.getElementById("chick-fill").style.width = Math.min(100, pct) + "%";
+        const stored = data.archive_stats?.stored_rounds ?? 0;
+        const maxR = data.archive_stats?.max_rounds ?? 10000;
+        document.getElementById("archive-count").textContent = `${stored.toLocaleString()} / ${maxR.toLocaleString()}`;
 
-        const sup = data.supervisor || {};
+        const learn = data.learning_summary || data.learning || {};
+        const hits = learn.play_hits ?? 0;
+        const misses = learn.play_misses ?? 0;
+        document.getElementById("win-loss").textContent = `${hits} ✅ / ${misses} ❌`;
+
         const dec = data.decision || {};
-        const canPlay = Boolean(sup.can_play ?? dec.can_play);
+        const canPlay = Boolean(dec.can_play);
         const box = document.getElementById("decision-box");
         box.className = "decision-box" + (canPlay ? " play" : "");
-        document.getElementById("dec-title").textContent = sup.verdict || dec.verdict || dec.signal || "NO PLAY";
-        document.getElementById("dec-reason").textContent = sup.reason || dec.reason || "";
-        document.getElementById("dec-meta").textContent =
-          `حالة Chick: ${chick.status_label || "--"} | مستوى الخطر: ${sup.risk_level || "LOW"}`;
+        document.getElementById("dec-title").textContent = dec.verdict || (canPlay ? "العب الآن ✅" : "لا تلعب ⛔");
+        document.getElementById("dec-reason").textContent = dec.reason || "";
 
-        const grid = document.getElementById("fruits-grid");
-        let prim = data.predictions?.primary || [];
-        let back = data.predictions?.backup || [];
-        if (!prim.length && Array.isArray(chick.top_5_ids)) {
-          prim = chick.top_5_ids.slice(0, 2);
-          back = chick.top_5_ids.slice(2, 5);
+        const smalls = data.predictions?.small_picks || [];
+        const bigs = data.predictions?.big_picks || [];
+
+        if (!canPlay || (!smalls.length && !bigs.length)) {
+          document.getElementById("small-grid").innerHTML = `<div class="wait-msg" style="grid-column:1/-1;">بانتظار إشارة (العب الآن ✅) لعرض الصغار</div>`;
+          document.getElementById("big-grid").innerHTML = `<div class="wait-msg" style="grid-column:1/-1;">بانتظار إشارة (العب الآن ✅) لعرض الكبار</div>`;
+        } else {
+          document.getElementById("small-grid").innerHTML = smalls.map(it => {
+            const f = resolveFruit(it);
+            return `<div class="fruit-card small"><div class="fruit-tag">تأمين صغير (${f.mult})</div><div class="fruit-emoji">${f.emoji}</div><div class="fruit-name">${f.name}</div><div class="fruit-sub">${f.reason}</div></div>`;
+          }).join("");
+
+          document.getElementById("big-grid").innerHTML = bigs.map(it => {
+            const f = resolveFruit(it);
+            return `<div class="fruit-card big"><div class="fruit-tag">قنص كبير (${f.mult})</div><div class="fruit-emoji">${f.emoji}</div><div class="fruit-name">${f.name}</div><div class="fruit-sub">${f.reason}</div></div>`;
+          }).join("");
         }
-        let fHtml = "";
-        prim.forEach(item => {
-          const f = resolveFruit(item);
-          fHtml += `<div class="fruit-card primary"><div class="fruit-tag">أساسية ★ (${f.mult})</div><div class="fruit-emoji">${f.emoji}</div><div class="fruit-name">${f.name}</div></div>`;
-        });
-        back.forEach(item => {
-          const f = resolveFruit(item);
-          fHtml += `<div class="fruit-card"><div class="fruit-tag">احتياطية (${f.mult})</div><div class="fruit-emoji">${f.emoji}</div><div class="fruit-name">${f.name}</div></div>`;
-        });
-        grid.innerHTML = fHtml;
 
-        const strip = data.strip_20 || [];
+        const strip = (data.strip_20 || []).slice().reverse();
         document.getElementById("strip-count").textContent = `${strip.length} / 20`;
         document.getElementById("strip").innerHTML = strip.map(s => {
           const f = resolveFruit(s);
-          return `<div class="strip-item"><div style="font-size:0.68rem;color:var(--muted)">#${s.roundNo || ""}</div><div style="font-size:1.3rem">${f.emoji}</div><div style="font-size:0.7rem;color:var(--gold)">${f.mult}</div></div>`;
+          return `<div class="strip-item"><div style="font-size:0.65rem;color:var(--muted)">#${s.roundNo || ""}</div><div style="font-size:1.3rem">${f.emoji}</div><div style="font-size:0.68rem;color:var(--gold)">${f.mult}</div></div>`;
         }).join("");
 
-        const bots = data.bots || {};
-        let bHtml = "";
-        if (bots["BOT_13"] || sup.bot) {
-          const msg13 = bots["BOT_13"]?.detail || `${sup.verdict} — ${sup.reason}`;
-          bHtml += `<div class="bot-row sup"><span>👑 <b>BOT_13</b>: ${msg13}</span><span class="bot-status">SUPREME</span></div>`;
-        }
-        Object.keys(bots).sort().forEach(k => {
-          if (k === "BOT_13") return;
-          bHtml += `<div class="bot-row"><span><b>${k}</b>: ${bots[k].detail || ""}</span><span class="bot-status">${bots[k].status || "ACTIVE"}</span></div>`;
-        });
-        document.getElementById("bots-list").innerHTML = bHtml;
+        const lessons = learn.ai_lessons || [];
+        document.getElementById("lessons-list").innerHTML = lessons.length
+          ? lessons.slice(0, 8).map(l => `<div class="lesson-item">${l}</div>`).join("")
+          : `<div class="wait-msg">الذكاء الاصطناعي يراقب السيرفر ويبني أرشيف الـ 10,000 جولة تلقائياً...</div>`;
 
         const nowStr = new Date().toLocaleTimeString("ar-EG");
-        document.getElementById("last-sync").textContent =
-          `آخر مزامنة من الخادم: ${data.round?.lastSync || ""} | تحديث الواجهة: ${nowStr}`;
+        document.getElementById("last-sync").textContent = `آخر مزامنة من السيرفر: ${data.round?.lastSync || ""} | تحديث: ${nowStr}`;
       } catch (e) {
-        document.getElementById("last-sync").textContent = "جاري إعادة الاتصال بالخادم...";
+        document.getElementById("last-sync").textContent = "جاري إعادة الاتصال بالسيرفر...";
       }
     }
 
-    syncLive();
-    setInterval(syncLive, 2000);
+    syncUI();
+    setInterval(syncUI, 1500);
   </script>
 </body>
 </html>
