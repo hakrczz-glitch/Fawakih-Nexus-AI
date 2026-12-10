@@ -2,561 +2,263 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FAWAKIHAI NEXUS AI — منظومة الذكاء الاصطناعي المتعددة</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>FAWAKIHAI NEXUS AI — النظام التحليلي المستقل 24/7</title>
   <style>
     :root {
-      --bg: #080a12;
-      --card: #101524;
-      --card-alt: #161d31;
-      --border: #252f4d;
-      --purple: #8b5cf6;
-      --purple-soft: rgba(139, 92, 246, 0.16);
-      --green: #10b981;
-      --green-soft: rgba(16, 185, 129, 0.16);
-      --amber: #f59e0b;
-      --amber-soft: rgba(245, 158, 11, 0.15);
-      --red: #ef4444;
-      --red-soft: rgba(239, 68, 68, 0.16);
-      --text: #f1f5f9;
+      --bg: #070b14;
+      --card: #0f172a;
+      --card-border: #1e293b;
+      --gold: #f59e0b;
+      --emerald: #10b981;
+      --rose: #f43f5e;
+      --sky: #38bdf8;
+      --text: #f8fafc;
       --muted: #94a3b8;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-    body { background: var(--bg); color: var(--text); padding: 12px; max-width: 740px; margin: 0 auto; line-height: 1.5; }
-
-    .topbar {
-      background: linear-gradient(135deg, #12182b 0%, #1b1433 100%);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 13px 15px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-bottom: 12px;
-    }
-    .brand h1 { font-size: 16px; font-weight: 900; color: #fff; }
-    .brand span { color: var(--purple); }
-    .brand p { font-size: 11px; color: var(--muted); margin-top: 2px; }
-    .top-actions { display: flex; align-items: center; gap: 7px; }
-    .sound-btn {
-      background: var(--purple-soft);
-      border: 1px solid rgba(139, 92, 246, 0.45);
-      color: #ddd6fe;
-      padding: 6px 10px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 800;
-      cursor: pointer;
-    }
-    .sound-btn.active { background: var(--green-soft); border-color: var(--green); color: #6ee7b7; }
-    .conn-pill {
-      padding: 6px 11px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 800;
-      background: var(--green-soft);
-      color: var(--green);
-      border: 1px solid rgba(16, 185, 129, 0.35);
-      white-space: nowrap;
-    }
-    .conn-pill.offline { background: var(--red-soft); color: var(--red); border-color: rgba(239, 68, 68, 0.35); }
-
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 14px;
-      margin-bottom: 12px;
-    }
-    .sec-title {
-      font-size: 12.5px;
-      font-weight: 800;
-      color: #cbd5e1;
-      margin-bottom: 10px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    /* القرار المركزي BOT 08 */
-    .decision-box {
-      border-radius: 14px;
-      padding: 15px;
-      border: 1px solid var(--border);
-      transition: all 0.2s ease;
-    }
-    .decision-box.GREEN {
-      background: var(--green-soft);
-      border-color: var(--green);
-      box-shadow: 0 0 22px rgba(16, 185, 129, 0.22);
-    }
-    .decision-box.AMBER { background: var(--amber-soft); border-color: rgba(245, 158, 11, 0.55); }
-    .decision-box.RED { background: var(--red-soft); border-color: rgba(239, 68, 68, 0.55); }
-    .decision-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .decision-badge { font-size: 16.5px; font-weight: 900; }
-    .decision-box.GREEN .decision-badge { color: #34d399; }
-    .decision-box.AMBER .decision-badge { color: #fbbf24; }
-    .decision-box.RED .decision-badge { color: #f87171; }
-    .round-tag {
-      background: rgba(8, 10, 18, 0.75);
-      border: 1px solid var(--border);
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 11.5px;
-      font-weight: 800;
-      color: #e2e8f0;
-      direction: ltr;
-    }
-    .decision-summary { font-size: 12.5px; margin-top: 8px; color: #e2e8f0; }
-
-    .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
-    .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 11px 8px; text-align: center; }
-    .kpi .lbl { font-size: 10.5px; color: var(--muted); }
-    .kpi .val { font-size: 18px; font-weight: 900; margin-top: 3px; color: #fff; direction: ltr; }
-    .kpi .sub { font-size: 10px; color: var(--muted); margin-top: 2px; }
-
-    /* الخانات الأربع */
-    .slots-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-    @media (min-width: 540px) { .slots-grid { grid-template-columns: repeat(4, 1fr); } }
-    .slot-card {
-      background: var(--card-alt);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 12px 10px;
-      text-align: center;
-      position: relative;
-    }
-    .slot-card.safe-highlight { border-color: var(--green); box-shadow: 0 0 14px rgba(16, 185, 129, 0.16); }
-    .slot-rank {
-      position: absolute;
-      top: 8px;
-      right: 8px;
-      background: var(--purple-soft);
-      color: #c4b5fd;
-      font-size: 10px;
-      font-weight: 800;
-      padding: 2px 7px;
-      border-radius: 999px;
-    }
-    .slot-ico { font-size: 32px; margin: 10px 0 4px; }
-    .slot-name { font-size: 14px; font-weight: 800; color: #fff; }
-    .slot-prob { font-size: 17px; font-weight: 900; color: var(--green); margin-top: 3px; }
-    .slot-conf { font-size: 10.5px; color: #c4b5fd; margin-top: 2px; }
-    .slot-reason { font-size: 10.5px; color: var(--muted); margin-top: 6px; line-height: 1.4; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 6px; }
-    .blocked-slots {
-      background: rgba(239, 68, 68, 0.09);
-      border: 1px dashed rgba(239, 68, 68, 0.5);
-      border-radius: 12px;
-      padding: 18px 12px;
-      text-align: center;
-      color: #fca5a5;
-      font-size: 12.5px;
-      font-weight: 700;
-    }
-    .disclaimer { font-size: 10.5px; color: var(--muted); margin-top: 9px; text-align: center; }
-
-    .risk-bar-wrap { width: 100%; height: 9px; background: #080a12; border-radius: 999px; overflow: hidden; margin: 8px 0; }
-    .risk-bar { height: 100%; width: 0%; transition: width 0.25s ease; background: var(--green); }
-    .triggers-list { list-style: none; font-size: 11.5px; color: #cbd5e1; margin-top: 6px; }
-    .triggers-list li { padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
-
-    .strip-scroll { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 6px; }
-    .round-chip {
-      min-width: 64px;
-      background: var(--card-alt);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 6px 4px;
-      text-align: center;
-      flex-shrink: 0;
-    }
-    .round-chip.latest { border-color: var(--purple); background: #1e1b38; }
-    .round-chip .r-id { font-size: 10px; color: #a78bfa; font-weight: 800; direction: ltr; }
-    .round-chip .r-ic { font-size: 20px; margin: 2px 0; }
-    .round-chip .r-mu { font-size: 10.5px; color: var(--green); font-weight: 700; }
-
-    .bots-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
-    @media (min-width: 560px) { .bots-grid { grid-template-columns: 1fr 1fr; } }
-    .bot-card {
-      background: var(--card-alt);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 10px 11px;
-    }
-    .bot-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 5px; }
-    .bot-title { font-size: 11.5px; font-weight: 800; color: #fff; }
-    .bot-st { font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--green-soft); color: var(--green); }
-    .bot-st.warn { background: var(--amber-soft); color: var(--amber); }
-    .bot-st.danger { background: var(--red-soft); color: var(--red); }
-    .bot-desc { font-size: 11px; color: var(--muted); }
-    .bot-imp { font-size: 10.5px; color: #c4b5fd; margin-top: 3px; }
-
-    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
-    th, td { padding: 7px 5px; border-bottom: 1px solid var(--border); text-align: center; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 12px; line-height: 1.5; }
+    .container { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .card { background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; padding: 14px; }
+    .header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .brand { font-size: 1.15rem; font-weight: 800; color: var(--gold); letter-spacing: 0.5px; }
+    .badges { display: flex; gap: 6px; flex-wrap: wrap; }
+    .badge { font-size: 0.72rem; padding: 4px 8px; border-radius: 999px; font-weight: 700; background: #1e293b; color: var(--muted); }
+    .badge.ok { background: rgba(16,185,129,0.16); color: var(--emerald); border: 1px solid rgba(16,185,129,0.4); }
+    .badge.err { background: rgba(244,63,94,0.16); color: var(--rose); border: 1px solid rgba(244,63,94,0.4); }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+    .stat-box { background: #090f1d; border: 1px solid #1e293b; border-radius: 10px; padding: 10px; text-align: center; }
+    .stat-label { font-size: 0.75rem; color: var(--muted); }
+    .stat-val { font-size: 1.1rem; font-weight: 800; margin-top: 2px; color: var(--sky); }
+    .decision-box { text-align: center; padding: 16px; border-radius: 14px; border: 2px solid var(--card-border); }
+    .decision-box.PLAY { background: rgba(16,185,129,0.12); border-color: var(--emerald); }
+    .decision-box.CAUTION { background: rgba(245,158,11,0.12); border-color: var(--gold); }
+    .decision-box.NOPLAY { background: rgba(244,63,94,0.12); border-color: var(--rose); }
+    .decision-signal { font-size: 1.6rem; font-weight: 900; letter-spacing: 1px; }
+    .PLAY .decision-signal { color: var(--emerald); }
+    .CAUTION .decision-signal { color: var(--gold); }
+    .NOPLAY .decision-signal { color: var(--rose); }
+    .section-title { font-size: 0.92rem; font-weight: 800; color: var(--gold); margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+    .strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+    .strip-item { min-width: 54px; background: #090f1d; border: 1px solid #1e293b; border-radius: 10px; padding: 6px 4px; text-align: center; flex-shrink: 0; }
+    .strip-item.latest { border-color: var(--gold); box-shadow: 0 0 10px rgba(245,158,11,0.25); }
+    .picks-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+    .pick-card { background: #090f1d; border-radius: 12px; padding: 10px; border: 1px solid #1e293b; text-align: center; }
+    .pick-card.primary { border-color: var(--emerald); background: rgba(16,185,129,0.08); }
+    .pick-card.backup { border-color: var(--sky); background: rgba(56,189,248,0.06); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    th, td { padding: 8px 6px; border-bottom: 1px solid #1e293b; text-align: right; }
     th { color: var(--muted); font-weight: 700; }
-
-    .logs-box {
-      background: #06080f;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 9px;
-      font-family: monospace;
-      font-size: 10.5px;
-      color: #94a3b8;
-      max-height: 150px;
-      overflow-y: auto;
-      direction: ltr;
-      text-align: left;
-    }
+    .layers-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 6px; font-size: 0.78rem; }
+    .layer-item { background: #090f1d; border: 1px solid #1e293b; border-radius: 8px; padding: 7px 9px; display: flex; justify-content: space-between; }
+    .footer { text-align: center; font-size: 0.72rem; color: var(--muted); padding: 8px 0; }
   </style>
 </head>
 <body>
-
-  <!-- 1. الشريط العلوي -->
-  <div class="topbar">
-    <div class="brand">
-      <h1>FAWAKIHAI <span>NEXUS AI</span></h1>
-      <p id="syncMeta">البث الفوري المباشر — جاري الاتصال...</p>
-    </div>
-    <div class="top-actions">
-      <button id="soundToggleBtn" class="sound-btn" onclick="toggleSound()">🔇 تفعيل تنبيه PLAY</button>
-      <div id="connBadge" class="conn-pill">جاري الربط</div>
-    </div>
-  </div>
-
-  <!-- 2. القرار المركزي BOT 08 -->
-  <div class="card">
-    <div id="decisionBox" class="decision-box RED">
-      <div class="decision-header">
-        <div id="decisionBadge" class="decision-badge">⛔ بانتظار البيانات (NO PLAY)</div>
-        <div id="roundTag" class="round-tag">جولة #-- | --ث</div>
+  <div class="container">
+    <div class="card header">
+      <div>
+        <div class="brand">⚡ FAWAKIHAI NEXUS AI</div>
+        <div style="font-size:0.75rem;color:var(--muted);">أداة تحليل إحصائي مستقلة 24/7 — غير تابعة رسمياً لشركة يلا</div>
       </div>
-      <div id="decisionSummary" class="decision-summary">جاري استقبال البيانات الفورية من محرك البوتات الثمانية...</div>
+      <div class="badges" id="healthBadges">
+        <span class="badge">جاري الاتصال...</span>
+      </div>
     </div>
-  </div>
 
-  <!-- 3. مؤشرات الأداء السريعة -->
-  <div class="kpi-grid">
-    <div class="kpi">
-      <div class="lbl">ذاكرة الجولات</div>
-      <div class="val" id="kpiMem">0 / 100</div>
-      <div class="sub" id="kpiLastWin">آخر فائز: --</div>
+    <div class="grid-4">
+      <div class="stat-box"><div class="stat-label">الجولة الحالية</div><div class="stat-val" id="curRound">--</div></div>
+      <div class="stat-box"><div class="stat-label">العداد الزمني</div><div class="stat-val" id="timerSec">--</div></div>
+      <div class="stat-box"><div class="stat-label">حالة الرهان</div><div class="stat-val" id="drawState">--</div></div>
+      <div class="stat-box"><div class="stat-label">الرصيد / ربح اليوم</div><div class="stat-val" id="balStat">--</div></div>
     </div>
-    <div class="kpi">
-      <div class="lbl">مؤشر الجحفلة</div>
-      <div class="val" id="kpiRisk">--%</div>
-      <div class="sub" id="kpiRiskLbl">BOT 04</div>
+
+    <div class="decision-box NOPLAY" id="decisionBox">
+      <div class="decision-signal" id="decisionSignal">جاري التحميل...</div>
+      <div style="font-size:0.86rem;margin-top:4px;" id="decisionReason">بانتظار قراءة البيانات الحية من السحابة</div>
+      <div style="font-size:0.76rem;color:var(--muted);margin-top:6px;" id="edgeMeta">الأفضلية الإحصائية: -- | مؤشر خطر الجحفلة: --</div>
     </div>
-    <div class="kpi">
-      <div class="lbl">دقة قرارات PLAY</div>
-      <div class="val" id="kpiPlayAcc">0%</div>
-      <div class="sub" id="kpiPlaySub">0 من 0 جولة</div>
+
+    <div class="card">
+      <div class="section-title">
+        <span>🎯 الترشيحات الذكية (2 أساسية + 3 احتياطية)</span>
+        <span style="font-size:0.74rem;color:var(--muted);" id="chipHint">الرهانات: [1, 10, 100, 1000]</span>
+      </div>
+      <div class="picks-grid" id="picksGrid">
+        <div style="color:var(--muted);font-size:0.82rem;">لا توجد ترشيحات نشطة حالياً.</div>
+      </div>
     </div>
-  </div>
 
-  <!-- 4. التوقعات الأربع (4 خانات فقط) -->
-  <div class="card">
-    <div class="sec-title">
-      <span>🎯 ترشيحات BOT 06 (أقوى 4 خانات للجولة الحالية)</span>
-      <span id="predConfTag" style="color:#a78bfa;font-size:11px;">الثقة: --%</span>
+    <div class="card">
+      <div class="section-title">
+        <span>📊 شريط آخر 20 جولة حية</span>
+        <span style="font-size:0.74rem;color:var(--muted);" id="stripCount">0 / 20</span>
+      </div>
+      <div class="strip" id="stripContainer"></div>
     </div>
-    <div id="slotsContainer"></div>
-    <div class="disclaimer">احتمالات إحصائية ديناميكية تتغير مع كل جولة وليست ضماناً للربح.</div>
-  </div>
 
-  <!-- 5. رادار الجحفلة -->
-  <div class="card">
-    <div class="sec-title"><span>🛡️ رادار الجحفلة والحماية (BOT 04)</span></div>
-    <div style="font-size:12px;font-weight:700;" id="jahfalaLabel">بانتظار القراءة...</div>
-    <div class="risk-bar-wrap"><div id="riskBar" class="risk-bar"></div></div>
-    <ul class="triggers-list" id="triggersList"></ul>
-  </div>
-
-  <!-- 6. شريط آخر 100 جولة (يتحدث فورياً) -->
-  <div class="card">
-    <div class="sec-title">
-      <span>📊 سجل الفواكه الفوري (آخر 100 جولة)</span>
-      <span id="tokenStatusTag" style="font-size:11px;color:var(--green);">التوكن: نشط</span>
+    <div class="card">
+      <div class="section-title"><span>🛡️ بوابة حماية الجحفلة (5 فلاتر مخاطر)</span><span id="jahfalaBadge">--</span></div>
+      <div class="layers-grid" id="jahfalaGrid"></div>
     </div>
-    <div class="strip-scroll" id="historyStrip"></div>
-  </div>
 
-  <!-- 7. لوحة البوتات الثمانية -->
-  <div class="card">
-    <div class="sec-title"><span>🤖 مراقبة منظومة البوتات الثمانية</span></div>
-    <div class="bots-grid" id="botsGrid"></div>
-  </div>
+    <div class="card">
+      <div class="section-title"><span>📈 ترتيب الفواكه الـ 8 الكامل (الاحتمال + EV + Z-Score)</span></div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>الفاكهة</th>
+              <th>المضاعف</th>
+              <th>الاحتمال</th>
+              <th>الثقة</th>
+              <th>EV</th>
+              <th>السبب الإحصائي</th>
+            </tr>
+          </thead>
+          <tbody id="all8Body"></tbody>
+        </table>
+      </div>
+    </div>
 
-  <!-- 8. قياس الدقة والاختبار خارج العينة -->
-  <div class="card">
-    <div class="sec-title"><span>📈 قياس الدقة والتعلم الذاتي (BOT 07)</span></div>
-    <table>
-      <thead>
-        <tr><th>المقياس</th><th>النتيجة</th><th>المقارنة</th></tr>
-      </thead>
-      <tbody id="statsTableBody"></tbody>
-    </table>
-  </div>
+    <div class="card">
+      <div class="section-title"><span>🧠 الطبقات الإحصائية الـ 14 والتعلم الذاتي</span><span id="learnStats" style="font-size:0.74rem;color:var(--emerald);">--</span></div>
+      <div class="layers-grid" id="layersGrid"></div>
+    </div>
 
-  <!-- 9. سجل التوقعات والنتائج -->
-  <div class="card">
-    <div class="sec-title"><span>🧾 سجل التوقعات والنتائج الحقيقية</span></div>
-    <table>
-      <thead>
-        <tr><th>الجولة</th><th>القرار</th><th>الـ 4 خانات</th><th>النتيجة</th><th>الحالة</th></tr>
-      </thead>
-      <tbody id="predLogBody"></tbody>
-    </table>
-  </div>
+    <div class="card">
+      <div class="section-title"><span>🤖 حالة البوتات المستقلة (12 BOT) وكبار الفائزين</span></div>
+      <div class="layers-grid" id="botsGrid"></div>
+    </div>
 
-  <!-- 10. سجل النظام -->
-  <div class="card">
-    <div class="sec-title"><span>🖥️ سجل النظام الفوري</span></div>
-    <div class="logs-box" id="logsBox">Connecting to FAWAKIHAI NEXUS AI...</div>
+    <div class="footer" id="lastSyncFooter">آخر مزامنة: --</div>
   </div>
 
   <script>
-    const FIREBASE_URL = "https://fawakih-nexus-ai-default-rtdb.firebaseio.com/nexus_live.json";
-    let soundEnabled = false;
-    let lastAlertedRound = 0;
-    let currentState = null;
+    const FIREBASE_LIVE_URL = "https://fawakih-nexus-ai-default-rtdb.firebaseio.com/fawakih_live.json";
 
-    function toArray(v) {
-      if (!v) return [];
-      if (Array.isArray(v)) return v;
-      if (typeof v === "object") return Object.values(v);
-      return [];
-    }
+    function renderDashboard(data) {
+      if (!data) return;
+      const h = data.system_health || {};
+      const badges = [
+        { label: "API", ok: h.API_CONNECTED },
+        { label: "TOKEN", ok: h.TOKEN_VALID },
+        { label: "FIREBASE", ok: h.FIREBASE_CONNECTED },
+        { label: "GUARDIAN", ok: h.JAHFALA_GUARDIAN_ACTIVE },
+        { label: "LEARNING", ok: h.SELF_LEARNING_ACTIVE }
+      ];
+      document.getElementById("healthBadges").innerHTML = badges.map(b =>
+        `<span class="badge ${b.ok ? 'ok' : 'err'}">${b.label}: ${b.ok ? 'ON' : 'OFF'}</span>`
+      ).join("");
 
-    function toggleSound() {
-      soundEnabled = !soundEnabled;
-      const btn = document.getElementById("soundToggleBtn");
-      if (soundEnabled) {
-        btn.classList.add("active");
-        btn.textContent = "🔔 تنبيه PLAY مفعّل";
-        playChime();
-      } else {
-        btn.classList.remove("active");
-        btn.textContent = "🔇 تفعيل تنبيه PLAY";
-      }
-    }
-
-    function playChime() {
-      try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(660, ctx.currentTime);
-        osc.frequency.setValueAtTime(880, ctx.currentTime + 0.12);
-        gain.gain.setValueAtTime(0.18, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.36);
-      } catch (e) {}
-    }
-
-    // تطبيق التحديثات الجزئية أو الكاملة القادمة من Firebase SSE فوراً
-    function applyPatch(path, data) {
-      if (!path || path === "/") {
-        currentState = data;
-      } else if (currentState && typeof currentState === "object") {
-        const parts = path.split("/").filter(Boolean);
-        let obj = currentState;
-        for (let i = 0; i < parts.length - 1; i++) {
-          if (!obj[parts[i]] || typeof obj[parts[i]] !== "object") obj[parts[i]] = {};
-          obj = obj[parts[i]];
-        }
-        obj[parts[parts.length - 1]] = data;
-      }
-      if (currentState && currentState.system_name) {
-        renderUI(currentState, "بث لحظي SSE");
-      }
-    }
-
-    // اتصال Server-Sent Events فوري (<150ms) بدلاً من الانتظار المتكرر
-    function startFirebaseStream() {
-      try {
-        const es = new EventSource(FIREBASE_URL);
-        es.addEventListener("put", (e) => {
-          const msg = JSON.parse(e.data);
-          applyPatch(msg.path, msg.data);
-        });
-        es.addEventListener("patch", (e) => {
-          const msg = JSON.parse(e.data);
-          if (msg.data && typeof msg.data === "object") {
-            for (const [k, v] of Object.entries(msg.data)) {
-              const fullPath = (msg.path === "/" ? "" : msg.path) + "/" + k;
-              applyPatch(fullPath, v);
-            }
-          }
-        });
-      } catch (e) {}
-    }
-
-    // فحص احتياطي سريع كل 1.2 ثانية لضمان عدم انقطاع السجل أبداً
-    async function fallbackPoll() {
-      try {
-        const res = await fetch(FIREBASE_URL + "?t=" + Date.now(), { cache: "no-store" });
-        const d = await res.json();
-        if (d && d.system_name) {
-          currentState = d;
-          renderUI(d, "مزامنة مباشرة");
-        }
-      } catch (e) {}
-    }
-
-    function renderUI(d, modeLabel) {
-      const badge = document.getElementById("connBadge");
-      const tokenOk = d.token_status === "VALID";
-      if (d.connected && tokenOk) {
-        badge.className = "conn-pill";
-        badge.textContent = "متصل (" + (d.ping_ms || 0) + "ms)";
-      } else {
-        badge.className = "conn-pill offline";
-        badge.textContent = tokenOk ? "توقف مؤقت" : "جدد التوكن";
+      const r = data.round || {};
+      document.getElementById("curRound").textContent = r.currentNo ? `#${r.currentNo}` : "--";
+      document.getElementById("timerSec").textContent = r.startSecondNum !== null && r.startSecondNum !== undefined ? `${r.startSecondNum}ث` : "--";
+      document.getElementById("drawState").textContent = r.isopenDraw ? "🔒 جاري السحب" : "🟢 الرهان مفتوح";
+      document.getElementById("balStat").textContent = `${r.balance ?? 0} / +${r.dayWinSum ?? 0}`;
+      if (Array.isArray(r.betItems)) {
+        document.getElementById("chipHint").textContent = `العملات: [${r.betItems.join(", ")}]`;
       }
 
-      document.getElementById("syncMeta").textContent =
-        modeLabel + " | آخر تحديث: " + (d.last_sync || "--");
+      const dec = data.decision || {};
+      const sig = dec.signal || "NO PLAY";
+      const cls = sig === "PLAY" ? "PLAY" : (sig === "CAUTION" ? "CAUTION" : "NOPLAY");
+      const box = document.getElementById("decisionBox");
+      box.className = `decision-box ${cls}`;
+      document.getElementById("decisionSignal").textContent = sig;
+      document.getElementById("decisionReason").textContent = dec.reason || "";
 
-      const tTag = document.getElementById("tokenStatusTag");
-      tTag.textContent = tokenOk ? "التوكن: نشط" : "التوكن: منتهي/مرفوض";
-      tTag.style.color = tokenOk ? "var(--green)" : "var(--red)";
+      const pred = data.predictions || {};
+      const jah = data.jahfala || {};
+      document.getElementById("edgeMeta").textContent =
+        `الأفضلية على العشوائي: ${pred.edge_over_random ?? 0}% | مؤشر خطر الجحفلة: ${jah.overall_risk ?? 100}% (${jah.risk_level || "HIGH"})`;
 
-      // القرار المركزي BOT 08 + التنبيه الصوتي عند PLAY
-      const dec = d.decision || {};
-      const cur = d.current_round || {};
-      const dBox = document.getElementById("decisionBox");
-      dBox.className = "decision-box " + (dec.color || "RED");
-      document.getElementById("decisionBadge").textContent = dec.badge_ar || "⛔ لا تلعب (NO PLAY)";
-      document.getElementById("decisionSummary").textContent = dec.summary || "";
-      document.getElementById("roundTag").textContent =
-        "جولة #" + (cur.id || "--") + " | " + (cur.is_draw ? "سحب الآن" : (cur.second ?? "--") + "ث");
+      const primary = pred.primary || [];
+      const backup = pred.backup || [];
+      const combinedPicks = [
+        ...primary.map(x => ({ ...x, label: "أساسية ★", css: "primary" })),
+        ...backup.map(x => ({ ...x, label: "احتياطية", css: "backup" }))
+      ];
+      document.getElementById("picksGrid").innerHTML = combinedPicks.length ? combinedPicks.map(p => `
+        <div class="pick-card ${p.css}">
+          <div style="font-size:0.7rem;color:var(--gold);font-weight:700;">${p.label} (${p.mult}x)</div>
+          <div style="font-size:1.7rem;margin:2px 0;">${p.emoji}</div>
+          <div style="font-weight:800;">${p.name}</div>
+          <div style="font-size:0.78rem;color:var(--emerald);">احتمال: ${p.probability}% | ثقة: ${p.confidence}%</div>
+          <div style="font-size:0.72rem;color:var(--muted);">رقائق مقترحة: ${p.suggested_chips ?? 10}</div>
+        </div>
+      `).join("") : `<div style="color:var(--muted);font-size:0.82rem;">النظام في وضع الحماية (NO PLAY) — لا توجد ترشيحات حالياً.</div>`;
 
-      if (dec.decision === "PLAY" && cur.id && cur.id !== lastAlertedRound) {
-        lastAlertedRound = cur.id;
-        if (soundEnabled) playChime();
-      }
-
-      // مؤشرات KPI
-      const hist = toArray(d.history);
-      document.getElementById("kpiMem").textContent = (d.memory_count || hist.length) + " / 100";
-      document.getElementById("kpiLastWin").textContent =
-        "آخر فائز: " + (cur.last_winner_ar || "--") + " (" + (cur.last_mult || 5) + "x)";
-
-      const jhf = d.jahfala || {};
-      const rScore = Number(jhf.jahfala_score || 0);
-      document.getElementById("kpiRisk").textContent = rScore + "%";
-      document.getElementById("kpiRisk").style.color =
-        rScore >= 52 ? "var(--red)" : rScore >= 35 ? "var(--amber)" : "var(--green)";
-      document.getElementById("kpiRiskLbl").textContent = jhf.risk_level || "BOT 04";
-
-      const st = d.stats || {};
-      document.getElementById("kpiPlayAcc").textContent = (st.play_accuracy || 0) + "%";
-      document.getElementById("kpiPlaySub").textContent =
-        (st.play_hits || 0) + " من " + (st.play_total || 0) + " جولة PLAY";
-
-      // الخانات الأربع
-      const pred = d.prediction || {};
-      const slots = toArray(pred.slots);
-      document.getElementById("predConfTag").textContent = "الثقة: " + (pred.confidence || 0) + "%";
-      const slotsWrap = document.getElementById("slotsContainer");
-
-      if (dec.show_predictions && slots.length === 4) {
-        const isPlay = dec.decision === "PLAY";
-        slotsWrap.innerHTML = `<div class="slots-grid">${slots.map(s => `
-          <div class="slot-card ${isPlay ? "safe-highlight" : ""}">
-            <div class="slot-rank">#${s.rank}</div>
-            <div class="slot-ico">${s.icon}</div>
-            <div class="slot-name">${s.ar} (${s.mult}x)</div>
-            <div class="slot-prob">${s.prob}%</div>
-            <div class="slot-conf">ثقة: ${s.confidence}%</div>
-            <div class="slot-reason">${s.reason}</div>
-          </div>
-        `).join("")}</div>`;
-      } else {
-        slotsWrap.innerHTML = `<div class="blocked-slots">
-          🚫 تم حجب الخانات الأربع تلقائياً لحمايتك لأن القرار الحالي هو <strong>NO PLAY</strong>.
-        </div>`;
-      }
-
-      // رادار الجحفلة
-      document.getElementById("jahfalaLabel").textContent =
-        (jhf.risk_label || "") + " (" + rScore + "%)";
-      const rBar = document.getElementById("riskBar");
-      rBar.style.width = Math.min(100, rScore) + "%";
-      rBar.style.background = rScore >= 52 ? "var(--red)" : rScore >= 35 ? "var(--amber)" : "var(--green)";
-
-      const triggers = toArray(jhf.triggers);
-      document.getElementById("triggersList").innerHTML = triggers.length
-        ? triggers.map(t => `<li>⚠️ ${t}</li>`).join("")
-        : "<li>✅ الطاولة متوازنة ولا توجد مؤشرات جحفلة شاذة في هذه الجولة.</li>";
-
-      // شريط الجولات الفوري
-      const newestFirst = hist.slice().reverse().slice(0, 45);
-      document.getElementById("historyStrip").innerHTML = newestFirst.map((item, idx) => `
-        <div class="round-chip ${idx === 0 ? "latest" : ""}">
-          <div class="r-id">#${item.id}</div>
-          <div class="r-ic">${item.icon || "🍊"}</div>
-          <div class="r-mu">${item.mult || 5}x</div>
+      const strip = data.strip_20 || [];
+      document.getElementById("stripCount").textContent = `${strip.length} / 20`;
+      document.getElementById("stripContainer").innerHTML = strip.slice().reverse().map((s, idx) => `
+        <div class="strip-item ${idx === 0 ? 'latest' : ''}">
+          <div style="font-size:0.65rem;color:var(--muted);">#${s.roundNo}</div>
+          <div style="font-size:1.35rem;">${s.emoji}</div>
+          <div style="font-size:0.7rem;font-weight:700;color:var(--gold);">${s.mult}x</div>
         </div>
       `).join("");
 
-      // البوتات الثمانية
-      const bots = toArray(d.bots);
-      document.getElementById("botsGrid").innerHTML = bots.map(b => {
-        const cls = b.status === "يكتشف خطراً" || b.status === "فشل الاتصال" ? "danger"
-                  : b.status === "يحلل" || b.status === "ينتظر البيانات" ? "warn" : "";
-        return `
-          <div class="bot-card">
-            <div class="bot-top">
-              <div class="bot-title">${b.name}</div>
-              <div class="bot-st ${cls}">${b.status}</div>
-            </div>
-            <div class="bot-desc">${b.reason}</div>
-            <div class="bot-imp">الأثر: ${b.impact}</div>
-          </div>
-        `;
-      }).join("");
+      const cats = jah.categories || {};
+      document.getElementById("jahfalaBadge").textContent = `${jah.overall_risk ?? 100}% (${jah.risk_level || "HIGH"})`;
+      document.getElementById("jahfalaGrid").innerHTML = Object.entries(cats).map(([k, v]) => `
+        <div class="layer-item" style="border-color:${v.active ? 'var(--rose)' : '#1e293b'}">
+          <span><strong>${k}</strong>: ${v.reason}</span>
+          <span style="color:${v.active ? 'var(--rose)' : 'var(--emerald)'};font-weight:700;">${v.score}%</span>
+        </div>
+      `).join("");
 
-      // إحصائيات الدقة
-      document.getElementById("statsTableBody").innerHTML = `
-        <tr><td>الاختبار خارج العينة (Walk-Forward)</td><td><strong>${st.walk_forward_rate || 0}%</strong></td><td>العشوائي: 50% | الثابت: ${st.static_5x_baseline_rate || 0}%</td></tr>
-        <tr><td>نتائج جولات PLAY الآمنة</td><td><strong>${st.play_accuracy || 0}%</strong></td><td>${st.play_hits || 0} فوز من ${st.play_total || 0}</td></tr>
-        <tr><td>جحفلات تم تفاديها بـ NO PLAY</td><td><strong>${st.no_play_avoided_traps || 0}</strong></td><td>من أصل ${st.no_play_total || 0} إيقاف</td></tr>
-        <tr><td>الإنذارات الخاطئة</td><td><strong>${st.false_alarms || 0}</strong></td><td>إجمالي المقيم: ${st.total_evaluated || 0}</td></tr>
-      `;
+      const all8 = pred.all_8_ranked || [];
+      document.getElementById("all8Body").innerHTML = all8.map(item => `
+        <tr>
+          <td>${item.rank}</td>
+          <td>${item.emoji} ${item.name}</td>
+          <td style="color:var(--gold);font-weight:700;">${item.mult}x</td>
+          <td>${item.probability}%</td>
+          <td>${item.confidence}%</td>
+          <td style="color:${item.ev >= 0 ? 'var(--emerald)' : 'var(--muted)'};">${item.ev}</td>
+          <td style="font-size:0.74rem;color:var(--muted);">${item.reason}</td>
+        </tr>
+      `).join("");
 
-      // سجل التوقعات والنتائج
-      const pLog = toArray(d.prediction_log).slice().reverse().slice(0, 15);
-      document.getElementById("predLogBody").innerHTML = pLog.length
-        ? pLog.map(row => `
-            <tr>
-              <td style="direction:ltr;">#${row.round_id}</td>
-              <td>${row.decision}</td>
-              <td>${toArray(row.predicted_4).join(" ")}</td>
-              <td>${row.actual}</td>
-              <td>${row.hit ? "✅" : "❌"}</td>
-            </tr>
-          `).join("")
-        : `<tr><td colspan="5" style="color:var(--muted);">بانتظار إغلاق أول جولة مقيّمة</td></tr>`;
+      const learn = data.learning_summary || {};
+      const playCnt = learn.play_signals_count || 0;
+      const hit5 = learn.play_hits_top5 || 0;
+      const acc = playCnt > 0 ? ((hit5 / playCnt) * 100).toFixed(1) : "0.0";
+      document.getElementById("learnStats").textContent = `إشارات PLAY: ${playCnt} | إصابة Top-5: ${acc}% (العشوائي 62.5%)`;
 
-      const logs = toArray(d.logs);
-      if (logs.length) {
-        const box = document.getElementById("logsBox");
-        box.innerHTML = logs.join("<br>");
-        box.scrollTop = box.scrollHeight;
-      }
+      const layers = data.layers_report || [];
+      document.getElementById("layersGrid").innerHTML = layers.map(l => `
+        <div class="layer-item">
+          <span style="color:var(--sky);font-weight:700;">${l.layer}</span>
+          <span style="color:var(--muted);">${l.metric}</span>
+        </div>
+      `).join("");
+
+      const bots = data.bots || {};
+      document.getElementById("botsGrid").innerHTML = Object.entries(bots).map(([id, b]) => `
+        <div class="layer-item">
+          <span><strong>${id}</strong>: ${b.detail}</span>
+          <span style="color:${b.status === 'ACTIVE' ? 'var(--emerald)' : 'var(--rose)'};font-weight:700;">${b.status}</span>
+        </div>
+      `).join("");
+
+      document.getElementById("lastSyncFooter").textContent = `آخر مزامنة من الخادم: ${r.lastSync || "--"}`;
     }
 
-    startFirebaseStream();
-    fallbackPoll();
-    setInterval(fallbackPoll, 1200);
+    async function pollFirebase() {
+      try {
+        const res = await fetch(FIREBASE_LIVE_URL + "?t=" + Date.now());
+        if (res.ok) {
+          const json = await res.json();
+          renderDashboard(json);
+        }
+      } catch (e) {}
+    }
+
+    pollFirebase();
+    setInterval(pollFirebase, 1000);
   </script>
 </body>
 </html>
